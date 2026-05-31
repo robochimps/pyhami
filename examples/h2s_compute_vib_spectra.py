@@ -1,7 +1,6 @@
 """
-Computes vibrational spectra for H2S using the Tyuterev PES. Optimized shifting
-and scaling parameters for a linear transformation are used to construct a grid
-around the equilibrium geometry. The shift is the equilibrium geometry itself, while the scaling is the square root of the ratio of the effective mass to the vibrational frequency for each mode.
+Computes vibrational spectra for H2S using the Tyuterev PES and the Watson form
+of the KEO. An optimized coordinate system is loaded and used to obtain improved accuracy.
 """
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2s.coords import XYZCoords

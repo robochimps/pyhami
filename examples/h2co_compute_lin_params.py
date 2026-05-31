@@ -15,11 +15,12 @@ if __name__ == "__main__":
 
     #masses = molecular_masses([12.0, 15.99491463, 1.00782505, 1.00782505])
     masses = molecular_masses([Atom.C, Atom.O, Atom.H, Atom.H])
-    keo    = KEO(X2YZCoords(masses))
+    coords = X2YZCoords(masses)
+    keo    = KEO(coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
 
-    pes = AlRefaie()
+    pes = AlRefaie(coords)
     xref = jnp.array([1.20337419, 1.10377465, 1.10377465, 2.1265833,  2.1265833, np.pi])
     vmin = optimize.minimize(pes, [1.2, 1.1, 1.1, 2.1, 2.1, np.pi])
     r0 = vmin.x
