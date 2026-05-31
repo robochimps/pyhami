@@ -1,0 +1,13 @@
+"""Python implementation of VQZANO+ potential energy surface"""
+Journal of Chemical Physics, 115, 8, 2001
+see url: https://doi.org/10.1063/1.1383586
+updated coefficients from: https://github.com/ExoMol/dvr3d/blob/master/HCN/source/pot_HCN.f
+
+Atomic masses have been used in the calculations instead of nuclear masses:
+ m(H) = 1.007825031898, m(12C) =  12.0, m(14N) = 14.003074004251
+
+Reference structure:
+smallr = 1.1528126369336424 [Aangstroem],bigr = 1.685694126670699 [Aangstroem], angle = 0.0 [Radians]
+
+First few energy levels in cm-1 (GS: 3481.46):
+1414.92, 2100.58, 2801.46, 3307.75, 3510.99, 4176.24, 4181.45, 4686.29, 4891.76

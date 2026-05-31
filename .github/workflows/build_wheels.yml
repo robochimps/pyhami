@@ -1,0 +1,99 @@
+name: Build and publish wheels
+
+on:
+  push:
+    tags:
+      - "v*"          # trigger on version tags, e.g. v0.1.0
+  workflow_dispatch:  # allow manual runs from the GitHub Actions UI
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # Job 1: Build the wheel
+  # Install LLVM, Flang, and Enzyme, run build_all.sh, produce a .whl
+  # ──────────────────────────────────────────────────────────────────────────
+  build:
+    name: Build wheel (macOS arm64)
+    runs-on: macos-14
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install LLVM + Flang + Enzyme
+        run: |
+          brew install llvm flang enzyme
+
+          LLVM_PREFIX=$(brew --prefix llvm)
+          FLANG_PREFIX=$(brew --prefix flang)
+          ENZYME_PREFIX=$(brew --prefix enzyme)
+
+          echo "LLVM_BIN=${LLVM_PREFIX}/bin"                                        >> $GITHUB_ENV
+          echo "FLANG_BIN=${FLANG_PREFIX}/bin"                                      >> $GITHUB_ENV
+          echo "ENZYME_SO=$(ls ${ENZYME_PREFIX}/lib/LLVMEnzyme-*.dylib | head -1)"  >> $GITHUB_ENV
+          echo "FORTRAN_RT=$(ls ${FLANG_PREFIX}/lib/libflang_rt.runtime.dylib | head -1)" >> $GITHUB_ENV
+
+      - name: Install build tools
+        run: pip install build mypy jaxlib jax
+
+      - name: Compile Fortran + MyPyC
+        run: bash build_all.sh
+
+      - name: Build wheel (package pre-compiled artifacts)
+        run: SKIP_FORTRAN_BUILD=1 python -m build --wheel --outdir wheelhouse
+
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-macos-arm64
+          path: wheelhouse/*.whl
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Job 2: Test the wheel
+  # Download the artifact, install into a fresh venv, run basic imports
+  # ──────────────────────────────────────────────────────────────────────────
+  test:
+    name: Test wheel (macOS arm64)
+    needs: build
+    runs-on: macos-14
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download wheel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: wheels-macos-arm64
+          path: wheelhouse/
+
+      - name: Install wheel into fresh environment
+        run: |
+          python -m venv test_env
+          source test_env/bin/activate
+          pip install wheelhouse/*.whl
+
+      - name: Basic import checks
+        run: |
+          source test_env/bin/activate
+          python -c "from pyhami.molecules.hcn.pes import HarrisFortran; print('HCN ok')"
+          python -c "from pyhami.molecules.h2s.pes import Tyuterev;      print('H2S ok')"
+          python -c "from pyhami.molecules.nh3.pes import Polyansky;     print('NH3 ok')"
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Job 3: Publish to PyPI
+  # Runs only on version tags. Linux wheels will be added here later.
+  # ──────────────────────────────────────────────────────────────────────────
+  publish:
+    name: Publish to PyPI
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Not implemented yet
+        run: echo "PyPI publishing not implemented yet — wheel is available as a build artifact."

@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=65.5.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyhami"
+version = "0.0.1"
+description = "A python package for differentiable molecular kinetic and potential energy operators"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {file = "LICENSE.txt"}
+authors = [
+  {name = "Yahya Saleh", email = "yahya.saleh@robochimps.com"},
+  {name = "Andrey Yachmenev", email = "andrey.yachmenev@robochimps.com"},
+  {name = "Alvaró Fernandez Corral", email = "alvaro.corral@robochimps.com"},
+  {name = "Emil Vogt", email = "emil.vogt@robochimps.com"},
+]
+dependencies = [
+    "numpy",
+    "jax",
+    "flax", 
+    "joblib",
+]
+
+[[project.maintainers]]
+name = "RoboChimps developers"
+email = "robo-core@robochimps.com"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pyhami = ["build/*.so", "build/*.dylib", "molecules/**/params/**/*", "molecules/**/params/*"]
+
+# ── cibuildwheel ─────────────────────────────────────────────────────────────
+# Run with:  python -m cibuildwheel --platform macos
+# Or via GitHub Actions (see .github/workflows/build_wheels.yml).
+#
+# LLVM_BIN, FLANG_BIN, ENZYME_SO, FORTRAN_RT must be set before cibuildwheel
+# is invoked — the GitHub Actions workflow does this via brew --prefix.
+
+[tool.cibuildwheel]
+# Build for Python 3.11, 3.12, 3.13.  Each produces one wheel per platform
+# because get_tag() returns py3-none-<plat> — cibuildwheel deduplicates them.
+build = "cp311-* cp312-* cp313-*"
+
+# musl-based Linux (Alpine) is unsupported — Enzyme is not available there.
+skip = "*-musllinux*"
+
+# Pass the tool-path env vars into the isolated build environment.
+# cibuildwheel sets these from the outer shell environment on macOS
+# (no container isolation), so exporting them in the workflow is enough.
+environment = {LLVM_BIN = "$LLVM_BIN", FLANG_BIN = "$FLANG_BIN", ENZYME_SO = "$ENZYME_SO", FORTRAN_RT = "$FORTRAN_RT"}
+
+# Run the test suite after each wheel is built.
+test-requires = ["pytest"]
+test-command = "pytest {project}/tests -x -q --ignore={project}/tests/hcn_fortran_vs_python.py"
+
+[tool.cibuildwheel.macos]
+# Build native arm64 wheels (the machine you have now).
+# Add "x86_64" here once you have access to an Intel runner.
+archs = ["arm64"]
+
+[tool.cibuildwheel.linux]
+# Disabled until a manylinux image with LLVM+Enzyme is available.
+# Override by setting CIBW_BUILD on the command line when ready.
+build = ""
+
+[tool.cibuildwheel.windows]
+# Disabled — Enzyme does not support Windows yet.
+build = ""
