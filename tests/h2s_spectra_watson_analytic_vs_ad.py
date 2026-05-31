@@ -4,6 +4,7 @@ and scaling parameters for a linear transformation are used to construct a grid
 around the equilibrium geometry. The shift is the equilibrium geometry itself, while the scaling is the square root of the ratio of the effective mass to the vibrational frequency for each mode.
 """
 from pyhami.masses import molecular_masses, Atom
+from pyhami.molecules.h2co.pes.AlRefaie import poten
 from pyhami.molecules.h2s import params
 from pyhami.molecules.h2s.coords import XYZCoords
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
@@ -37,6 +38,8 @@ def _grad_log_abs_det_jac_x(model, x_batch, **kwargs):
         return jnp.log(jnp.abs(jnp.linalg.det(jax.jacrev(model, argnums=0)(x, **kwargs))))
     return jax.vmap(jax.grad(det), in_axes=0)(x_batch)
 
+
+
 def _compute_keo_from_g(model_x, r, gvib, psi, dpsi, W):
     df = _jac_x(model_x, r)
     dlog_det = _grad_log_abs_det_jac_x(model_x, r)
@@ -66,26 +69,29 @@ if __name__ == "__main__":
     transf = H2SIResNetTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
 
-    # construct KEO and pseudo directly in the transformed coordinates
+    # construct KEO, pseudo and potential directly in the transformed coordinates
     keo_transformed = KEO(transf_coords)
     batch_Gmat_transformed = jax.jit(jax.vmap(keo_transformed.Gmat))
 
     batch_pseudo_transformed = jax.jit(jax.vmap(keo_transformed.pseudo))
+    
+    pes = Tyuterev(transf_coords)
+    batch_pes = jax.jit(jax.vmap(pes))
     # generate grid — need n^3 >> n_basis to avoid rank deficiency
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
-    xi, w = hermgauss(6)
-    xb, wb = hermgauss(12)
+    xi, w = hermgauss(20)
+    xb, wb = hermgauss(40)
     grids = np.meshgrid(*([xi] * 2 + [xb]), indexing="ij")
     w = np.prod(np.meshgrid(*([w] * 2 + [wb]), indexing="ij"), axis=0).flatten()
 
     x = np.stack(grids, axis=-1).reshape(-1, 3)
 
     # compute Hermite basis functions 
-    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=20)
+    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=15)
     # compute kinetic and potential energy matrices
     g_at_grid = batch_Gmat_transformed(x)
     U_at_grid = batch_pseudo_transformed(x)
-    
+    p_at_grid = batch_pes(x)
     # Gauss-Hermite weights integrate against exp(-||x||²); convert to flat measure
     exp_factor = np.exp(np.sum(x**2, axis=1))   # (n_pts,)
     W = w * exp_factor
@@ -93,12 +99,21 @@ if __name__ == "__main__":
     # compute matrix elements
     ndof = 3
     G3 = np.array(g_at_grid)[:, :ndof, :ndof]   # (n_pts, 3, 3)
-    T = 0.5 * np.einsum('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W)
-    
+    H = 0.5 * np.einsum('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W) + np.einsum('jk,j,jl,j->kl', psi, U_at_grid+p_at_grid, psi, W)
+    # diagonalize 
+    evals, evecs = np.linalg.eigh(H)
+    print("Ground state: {:.4f} cm⁻¹".format(evals[0]))
+    print("Transformed Hamiltonian - vibrational energies (cm⁻¹):", evals[:10]-evals[0])
+
+
     # Compute keo and pseudo in the original coordinates for comparison
     keo_original = KEO(base_coords)
     batch_Gmat_original = jax.jit(jax.vmap(keo_original.Gmat))
+
     batch_pseudo_original = jax.jit(jax.vmap(keo_original.pseudo))
+
+    pes_original = Tyuterev(base_coords)
+    batch_energy_original = jax.jit(jax.vmap(pes_original))
     
     r = transf.inverse(x)  # Map grid points back to original coordinates
     print("min range in original coords:", r.min(axis=0), "max r range in original coords:", r.max(axis=0))
@@ -108,7 +123,14 @@ if __name__ == "__main__":
     gvib = np.array(g)[:, :ndof, :ndof]
     
     T_original = _compute_keo_from_g(model_x, r, gvib, psi, dpsi, W)
-    
+
+    pes_original_at_r = batch_energy_original(r)
+    pseudo_original_at_r = batch_pseudo_original(r)
+
+    H_original = 0.5 * T_original + np.einsum('jk,j,jl,j->kl', psi, pes_original_at_r + pseudo_original_at_r, psi, W)
+    # diagonalize original Hamiltonian
+    print("ground state: {:.4f} cm⁻¹".format(evals[0]))
+    evals_original, evecs_original = np.linalg.eigh(H_original)
+    print("Original Hamiltonian - vibrational energies (cm⁻¹):", evals_original[:10]-evals_original[0])
+    exit(0)
     # compute difference
-    np.allclose(T, T_original, atol=1e-10), f"KEO mismatch! Max error = {float(np.abs(T - T_original).max()):.3e}"
-    print("✓ KEOs agree to 1e-10")
