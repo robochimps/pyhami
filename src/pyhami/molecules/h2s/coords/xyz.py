@@ -51,7 +51,7 @@ class XYZCoords(CoordinateSystem):
 
     units = ("angstrom", "angstrom", "radian")
 
-    def __call__(self, q: jax.Array) -> jax.Array:
+    def to_cartesian(self, q: jax.Array) -> jax.Array:
         """q = (r1, r2, alpha) → Cartesian (3, 3) in CoM frame."""
         r1, r2, a = q
         xyz = jnp.array(

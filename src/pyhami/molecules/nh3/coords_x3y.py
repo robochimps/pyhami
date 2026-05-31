@@ -1,21 +1,21 @@
-"""Coordinate system for X₃Y tetra-atomic molecules (e.g. NH₃).
+"""Deprecated — use ``pyhami.molecules.nh3.coords`` instead.
 
-Internal coordinates: q = (r1, r2, r3, s4, s5, tau)
-  - r1, r2, r3 : X–Y bond lengths in Å
-  - s4, s5     : symmetry-adapted bending coordinates in rad
-  - tau        : umbrella (inversion) coordinate in rad (0 = planar geometry)
+This module is kept for backward compatibility only.  Import from the
+canonical location::
 
-Atom ordering: [Y, X₁, X₂, X₃] (central atom Y first).
-For NH₃: [N, H₁, H₂, H₃], i.e. masses[0]=N, masses[1:]=H.
+    from pyhami.molecules.nh3.coords import X3YCoords
 """
-from __future__ import annotations
+import warnings
 
-import jax
-import jax.numpy as jnp
+warnings.warn(
+    "pyhami.molecules.nh3.coords_x3y is deprecated. "
+    "Use 'from pyhami.molecules.nh3.coords import X3YCoords' instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
-from pyhami.core.coords import CoordinateSystem
-
-jax.config.update("jax_enable_x64", True)
+# Re-export for backward compatibility
+from pyhami.molecules.nh3.coords import X3YCoords  # noqa: F401, E402
 
 
 class X3YCoords(CoordinateSystem):
@@ -59,7 +59,7 @@ class X3YCoords(CoordinateSystem):
 
     units = ("angstrom", "angstrom", "angstrom", "radian", "radian", "radian")
 
-    def __call__(self, q: jax.Array) -> jax.Array:
+    def to_cartesian(self, q: jax.Array) -> jax.Array:
         """q = (r1, r2, r3, s4, s5, tau) → Cartesian (4, 3) in CoM frame.
 
         Layout: row 0 = Y (central atom), rows 1–3 = X₁, X₂, X₃.

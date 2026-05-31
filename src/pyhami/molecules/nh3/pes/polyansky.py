@@ -37,7 +37,7 @@ import numpy as np
 from jax import numpy as jnp
 
 from pyhami.core.pes import PES
-from pyhami.molecules.nh3.coords_x3y import X3YCoords
+from pyhami.molecules.nh3.coords import X3YCoords
 
 jax.config.update("jax_enable_x64", True)
 
@@ -1769,13 +1769,13 @@ class Polyansky(PES):
     """NH₃ Polyansky (2016) PES — JAX-native implementation.
 
     Accepts MORBID-style coordinates ``(r1, r2, r3, s4, s5, tau)``
-    (the same convention as :class:`~pyhami.molecules.nh3.coords_x3y.X3YCoords`)
+    (the same convention as :class:`~pyhami.molecules.nh3.coords.X3YCoords`)
     and converts them to the physical bond angles required by the
     underlying polynomial before evaluation.
 
     Scalar interface consistent with the framework::
 
-        from pyhami.molecules.nh3.coords_x3y import X3YCoords
+        from pyhami.molecules.nh3.coords import X3YCoords
         from pyhami.molecules.nh3.pes import Polyansky
         from pyhami.masses import molecular_masses, Atom
 
