@@ -24,7 +24,7 @@ dependencies = [
 
 [[project.maintainers]]
 name = "RoboChimps developers"
-email = "robo-core@robochimps.com"
+email = "yahya.saleh@robochimps.com"
 
 [tool.setuptools.packages.find]
 where = ["src"]
