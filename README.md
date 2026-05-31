@@ -8,6 +8,8 @@ interfaces to external Fortran code. Fortran PESs are differentiated at the LLVM
 using the [Enzyme](https://github.com/EnzymeAD/enzyme) plugin, which enables efficient
 and accurate differentiation of Fortran code without any hand-written derivatives.
 
+In its latest version, the library contains kinetic and potential energy
+operators for xx molecules.  
 ## Installation
 
 pyhami requires Python 3.8 or higher. While the package is in early development,
@@ -38,6 +40,8 @@ Other platforms are not yet supported.
 
 Examples are provided in the
 [examples](https://github.com/robochimps/pyhami/tree/main/examples) directory.
+They include scripts for computing kinetic energy parameters, evaluating PESs,
+and performing full variational calculations using the computed KEOs and PESs.
 
 ## Building the documentation
 
