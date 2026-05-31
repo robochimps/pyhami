@@ -1,6 +1,5 @@
 name: Build and publish wheels (Linux x86_64)
 
-# ── Toolchain ─────────────────────────────────────────────────────────────────
 # Enzyme, LLVM, and Flang are provided by nix (https://nixos.org).
 # Using nix means pre-built binaries are fetched from the nixpkgs binary cache
 # rather than compiled from source — no custom Docker image needed.
@@ -13,7 +12,6 @@ name: Build and publish wheels (Linux x86_64)
 # Note: enzyme in nixpkgs is built against a specific LLVM version. The nix-shell
 # below uses the same llvmPackages set as enzyme to ensure LLVM bitcode
 # compatibility between the Fortran compiler and the Enzyme pass.
-# ─────────────────────────────────────────────────────────────────────────────
 
 on:
   push:
@@ -22,9 +20,7 @@ on:
   workflow_dispatch:  # allow manual runs from the GitHub Actions UI
 
 jobs:
-  # ──────────────────────────────────────────────────────────────────────────
   # Job 1: Build the wheel
-  # ──────────────────────────────────────────────────────────────────────────
   build:
     name: Build wheel (Linux x86_64)
     runs-on: ubuntu-latest
@@ -37,19 +33,19 @@ jobs:
         with:
           python-version: "3.11"
 
-      # ── Install nix ────────────────────────────────────────────────────────
+      # Install nix 
       - name: Install nix
         uses: cachix/install-nix-action@v27
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
-      # ── Install Python build tools ─────────────────────────────────────────
+      # Install Python build tools
       # mypy is needed for the iResNet MyPyC step (run outside nix-shell).
       # build is needed for the wheel packaging step.
       - name: Install Python build tools
         run: pip install build mypy jaxlib jax
 
-      # ── Compile Fortran libraries via nix-shell ────────────────────────────
+      # Compile Fortran libraries via nix-shell
       # enzyme, LLVM tools, and Flang are injected by nix.
       # SKIP_FFI=1: XLA FFI Part B requires jaxlib headers that are not easily
       # accessible from inside the nix environment; add python3Packages.jaxlib
@@ -61,10 +57,10 @@ jobs:
             --run '
               set -euo pipefail
 
-              # ── Enzyme plugin ──────────────────────────────────────────────
+              # Enzyme plugin
               ENZYME_SO=$(find /nix/store -maxdepth 6 -name "LLVMEnzyme*.so" 2>/dev/null | head -1)
 
-              # ── Fortran runtime ────────────────────────────────────────────
+              # Fortran runtime
               # In nix the runtime may be a static .a rather than a .so.
               # Passing a .a to clang statically embeds the (unused) runtime
               # symbols into the .so, keeping it self-contained.
@@ -74,7 +70,7 @@ jobs:
                   -o -name "libFortranRuntime.a" \) \
                   2>/dev/null | head -1)
 
-              # ── LLVM tools ─────────────────────────────────────────────────
+              # LLVM tools
               # In nix, clang lives in a different store path than opt/llvm-link.
               # Create a unified bin dir with symlinks so build_all.sh can use
               # a single LLVM_BIN for all four tools.
@@ -101,7 +97,7 @@ jobs:
               bash build_all.sh nh3
             '
 
-      # ── Compile iResNet coordinate transformation (MyPyC) ──────────────────
+      # Compile iResNet coordinate transformation (MyPyC)
       # MyPyC only needs Python + mypy, which are installed above via pip.
       # This step runs outside nix-shell to avoid Python environment conflicts.
       - name: Compile iResNet (MyPyC)
@@ -110,18 +106,32 @@ jobs:
       - name: Build wheel (package pre-compiled artifacts)
         run: SKIP_FORTRAN_BUILD=1 python -m build --wheel --outdir wheelhouse
 
+      # Repair wheel → manylinux tag
+      # PyPI rejects plain linux_x86_64 wheels. auditwheel inspects the .so
+      # files, determines the minimum glibc version they require, bundles any
+      # non-system dependencies, and renames the wheel with the correct
+      # manylinux tag (e.g. manylinux_2_17_x86_64).
+      - name: Repair wheel (auditwheel → manylinux)
+        run: |
+          pip install auditwheel
+          auditwheel repair wheelhouse/*.whl --wheel-dir wheelhouse/
+          # auditwheel writes the repaired wheel alongside the original;
+          # remove the unrepairable linux_x86_64 wheel so only the
+          # manylinux wheel is uploaded.
+          rm -f wheelhouse/*-linux_x86_64.whl
+          echo "=== Repaired wheels ==="
+          ls -lh wheelhouse/
+
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
           name: wheels-linux-x86_64
           path: wheelhouse/*.whl
 
-  # ──────────────────────────────────────────────────────────────────────────
   # Job 2: Test the wheel
-  # ──────────────────────────────────────────────────────────────────────────
   test:
     name: Test wheel (Linux x86_64)
-    needs: build
+    needs: build  
     runs-on: ubuntu-latest
 
     steps:
@@ -149,14 +159,31 @@ jobs:
           python -c "from pyhami.molecules.h2s.pes import Tyuterev;      print('H2S ok')"
           python -c "from pyhami.molecules.nh3.pes import Polyansky;     print('NH3 ok')"
 
-  # ──────────────────────────────────────────────────────────────────────────
-  # Job 3: Publish to PyPI
-  # ──────────────────────────────────────────────────────────────────────────
+  # Job 3: Publish to TestPyPI
+  # Runs only on version tags (v*). Uses OIDC trusted publishing — no API
+  # token needed. 
   publish:
-    name: Publish to PyPI
+    name: Publish to TestPyPI
     needs: test
     runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/pyhami
+
+    permissions:
+      id-token: write   # required for OIDC trusted publishing
 
     steps:
-      - name: Not implemented yet
-        run: echo "PyPI publishing not implemented yet — wheel is available as a build artifact."
+      - name: Download wheel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: wheels-linux-x86_64
+          path: dist/
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
