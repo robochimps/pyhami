@@ -46,10 +46,16 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.coords import CoordinateTransformation
-from pyhami.molecules.h2s.coords._iresnet_h2s import (   # type: ignore[import]
-    forward as _forward,
-    inverse as _inverse,
-)
+
+try:
+    from pyhami.molecules.h2s.coords._iresnet_h2s import (   # type: ignore[import]
+        forward as _forward,
+        inverse as _inverse,
+    )
+    _IRESNET_AVAILABLE = True
+except (ImportError, OSError):
+    _forward = _inverse = None  # type: ignore[assignment]
+    _IRESNET_AVAILABLE = False
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +153,12 @@ class H2SIResNetTransformation(CoordinateTransformation):
     """
 
     def __init__(self, params_path: str | Path | None = None) -> None:
+        if not _IRESNET_AVAILABLE:
+            raise ImportError(
+                "The compiled iResNet extension (_iresnet_h2s) is not available.\n"
+                "Build it with:  bash build_all.sh iresnet_h2s\n"
+                "(requires:  pip install mypy)"
+            )
         try:
             import joblib
         except ImportError as exc:

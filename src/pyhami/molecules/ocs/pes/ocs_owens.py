@@ -23,6 +23,7 @@ import numpy as np
 from jax import numpy as jnp
 
 from pyhami.core.pes import PES
+from pyhami.molecules.ocs.coords import XYZCoords
 
 jax.config.update("jax_enable_x64", True)
 
@@ -449,17 +450,26 @@ class Owens(PES):
 
     Scalar interface consistent with the framework::
 
-        pes = Owens()
+        from pyhami.masses import molecular_masses, Atom
+        from pyhami.molecules.ocs.coords import XYZCoords
+        from pyhami.molecules.ocs.pes import Owens
+
+        masses = molecular_masses([Atom.C, Atom.O, Atom.S])
+        coords = XYZCoords(masses)
+        pes    = Owens(coords)
         energy   = pes(q)                          # q: (3,) → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)                # (3,)
-        batch_e  = jax.jit(jax.vmap(pes))(coords) # (N, 3) → (N,)
+        batch_e  = jax.jit(jax.vmap(pes))(q_batch) # (N, 3) → (N,)
 
     Parameters
     ----------
-    q : array_like, shape (3,)
-        Internal coordinates (r1, r2, alpha) — CO bond length, CS bond
-        length in Ångström, OCS bond angle in radians.
+    coord_system : XYZCoords
+        XYZ coordinate system for OCS.  Internal coordinates are
+        (r1, r2, alpha) — CO bond length, CS bond length in Ångström,
+        OCS bond angle in radians.
     """
+
+    _coord_system_type = XYZCoords
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return poten_hl_ai(q)
@@ -470,10 +480,13 @@ class OwensHlRef(PES):
 
     Parameters
     ----------
-    q : array_like, shape (3,)
-        Internal coordinates (r1, r2, alpha) — CO bond length, CS bond
-        length in Ångström, OCS bond angle in radians.
+    coord_system : XYZCoords
+        XYZ coordinate system for OCS.  Internal coordinates are
+        (r1, r2, alpha) — CO bond length, CS bond length in Ångström,
+        OCS bond angle in radians.
     """
+
+    _coord_system_type = XYZCoords
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return poten_hl_ref(q)
@@ -484,10 +497,13 @@ class OwensVqzF12Ai(PES):
 
     Parameters
     ----------
-    q : array_like, shape (3,)
-        Internal coordinates (r1, r2, alpha) — CO bond length, CS bond
-        length in Ångström, OCS bond angle in radians.
+    coord_system : XYZCoords
+        XYZ coordinate system for OCS.  Internal coordinates are
+        (r1, r2, alpha) — CO bond length, CS bond length in Ångström,
+        OCS bond angle in radians.
     """
+
+    _coord_system_type = XYZCoords
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return poten_vqzf12_ai(q)
@@ -498,10 +514,13 @@ class OwensVqzF12Ref(PES):
 
     Parameters
     ----------
-    q : array_like, shape (3,)
-        Internal coordinates (r1, r2, alpha) — CO bond length, CS bond
-        length in Ångström, OCS bond angle in radians.
+    coord_system : XYZCoords
+        XYZ coordinate system for OCS.  Internal coordinates are
+        (r1, r2, alpha) — CO bond length, CS bond length in Ångström,
+        OCS bond angle in radians.
     """
+
+    _coord_system_type = XYZCoords
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return poten_vqzf12_ref(q)
