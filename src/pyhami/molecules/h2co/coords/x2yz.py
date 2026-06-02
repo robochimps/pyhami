@@ -49,7 +49,7 @@ class X2YZCoords(CoordinateSystem):
         G = jax.jit(keo.Gmat)(q)   # (10, 10) in cm⁻¹
     """
 
-    def __call__(self, q: jax.Array) -> jax.Array:
+    def to_cartesian(self, q: jax.Array) -> jax.Array:
         """q = (rCO, rCH1, rCH2, aOCH1, aOCH2, tau) → Cartesian (4, 3) in CoM frame."""
         rCO, rCH1, rCH2, aOCH1, aOCH2, tau = q
         xyz = jnp.array(

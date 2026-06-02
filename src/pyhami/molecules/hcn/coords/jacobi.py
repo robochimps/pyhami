@@ -56,7 +56,7 @@ class JacobiCoords(CoordinateSystem):
 
     units = ("angstrom", "angstrom", "radian")
 
-    def __call__(self, q: jax.Array) -> jax.Array:
+    def to_cartesian(self, q: jax.Array) -> jax.Array:
         """q = (r, R, gamma) → Cartesian (3, 3) in CoM frame.
 
         Layout: row 0 = H, row 1 = C, row 2 = N.

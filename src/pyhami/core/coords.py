@@ -75,19 +75,37 @@ class CoordinateSystem(ABC):
         self.masses = jnp.asarray(masses, dtype=jnp.float64)
 
     @abstractmethod
-    def __call__(self, q: jax.Array) -> jax.Array:
-        """Return Cartesian coordinates in the CoM frame.
+    def to_cartesian(self, q: jax.Array) -> jax.Array:
+        """Map internal coordinates to CoM-frame Cartesian coordinates.
+
+        This is the one method every :class:`CoordinateSystem` subclass
+        **must** implement.  It is the link between internal coordinates
+        and molecular geometry, and is the foundation on which the KEO,
+        the G-matrix, and the pseudo-potential are all built via JAX
+        autodiff.
 
         Parameters
         ----------
         q : jax.Array, shape (n_dof,)
-            Internal coordinates.
+            Internal coordinates in the canonical convention
+            (Å for stretches, radians for angles).
 
         Returns
         -------
         jax.Array, shape (natoms, 3)
-            Cartesian coordinates in the centre-of-mass frame.
+            Cartesian coordinates in the centre-of-mass frame [Å].
         """
+
+    def __call__(self, q: jax.Array) -> jax.Array:
+        """Alias for :meth:`to_cartesian` — makes the object callable.
+
+        Delegating here (rather than making ``__call__`` abstract) keeps
+        the contract visible under a descriptive name while still
+        allowing :class:`~pyhami.core.keo.KEO` and
+        :class:`TransformedCoordinateSystem` to call ``coords(q)``
+        naturally.
+        """
+        return self.to_cartesian(q)
 
     def inverse(self, xyz: jax.Array) -> jax.Array:
         """Return internal coordinates from Cartesian coordinates.

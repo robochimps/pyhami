@@ -18,6 +18,7 @@ import jax.numpy as np
 from scipy import constants
 
 from pyhami.core.pes import PES
+from pyhami.molecules.h2o.coords import XYZCoords
 
 jax.config.update("jax_enable_x64", True)
 
@@ -40,17 +41,26 @@ class Conway(PES):
 
     Scalar interface consistent with the framework::
 
-        pes = Conway()
+        from pyhami.masses import molecular_masses, Atom
+        from pyhami.molecules.h2o.coords import XYZCoords
+        from pyhami.molecules.h2o.pes import Conway
+
+        masses = molecular_masses([Atom.O, Atom.H, Atom.H])
+        coords = XYZCoords(masses)
+        pes    = Conway(coords)
         energy   = pes(q)                          # q: (3,) → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)                # (3,)
         batch_e  = jax.jit(jax.vmap(pes))(coords) # (N, 3) → (N,)
 
     Parameters
     ----------
-    q : array_like, shape (3,)
-        Internal coordinates (r1, r2, theta) — OH bond lengths in Ångström,
-        HOH bond angle in radians.
+    coord_system : XYZCoords
+        XYZ coordinate system for H₂O.  Internal coordinates are
+        (r1, r2, theta) — OH bond lengths in Ångström, HOH bond angle
+        in radians.
     """
+
+    _coord_system_type = XYZCoords
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return potv(q)
