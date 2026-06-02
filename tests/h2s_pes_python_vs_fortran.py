@@ -20,7 +20,6 @@ Fortran/FFI  — jax.vmap with broadcast_all routes (N, 3) to poten_batch
                in a single XLA dispatch; Enzyme gradient via custom_vjp.
 """
 
-import csv
 import sys
 import time
 import tracemalloc
@@ -235,4 +234,3 @@ if __name__ == "__main__":
 
     print_timing_table("Energy evaluation", results_energy)
     print_timing_table("Gradient evaluation", results_grad)
-    save_csv(Path("tests") / "benchmark_results.csv", results_energy, results_grad)

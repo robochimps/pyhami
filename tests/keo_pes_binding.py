@@ -25,9 +25,7 @@ from typing import Generator
 
 import pytest
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 SRC_ROOT = Path(__file__).parent.parent / "src"
 MOLECULES_ROOT = SRC_ROOT / "pyhami" / "molecules"
@@ -68,9 +66,7 @@ def _coord_classes(mol_name: str) -> set:
     }
 
 
-# ---------------------------------------------------------------------------
 # Parametrize over molecules
-# ---------------------------------------------------------------------------
 
 MOLECULES_WITH_PES = list(_molecules_with_pes())
 
@@ -85,6 +81,29 @@ def test_coords_package_exists(mol_dir: Path):
         f"See CONTRIBUTING.md for the required directory structure."
     )
 
+@pytest.mark.parametrize("mol_dir", MOLECULES_WITH_PES, ids=lambda p: p.name)
+def test_coord_classes_implement_to_cartesian(mol_dir: Path):
+    """Every CoordinateSystem subclass exported by coords/ must implement to_cartesian.
+
+    Since to_cartesian is declared @abstractmethod on CoordinateSystem, any
+    subclass that forgets to override it is still abstract.  inspect.isabstract()
+    returns True for such classes, catching the mistake before instantiation.
+    """
+    # Skip molecules that have no coords/ yet (already caught by the test above)
+    if not (mol_dir / "coords" / "__init__.py").exists():
+        pytest.skip(f"coords/ missing for {mol_dir.name} — caught by test_coords_package_exists")
+
+    mol_name = mol_dir.name
+    coord_classes = _coord_classes(mol_name)
+
+    for cls in coord_classes:
+        assert not inspect.isabstract(cls), (
+            f"{cls.__name__} in pyhami.molecules.{mol_name}.coords is still "
+            f"abstract — it does not implement to_cartesian.\n"
+            f"Add a to_cartesian(self, q) method that returns a (natoms, 3) "
+            f"JAX array in the CoM frame.\n"
+            f"See CONTRIBUTING.md."
+        )
 
 @pytest.mark.parametrize("mol_dir", MOLECULES_WITH_PES, ids=lambda p: p.name)
 def test_pes_coord_system_type_in_own_coords(mol_dir: Path):
