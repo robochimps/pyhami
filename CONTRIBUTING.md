@@ -113,9 +113,10 @@ Two automated tests run on every push and pull request:
 
 - **`tests/test_sanity.py`** — import checks and basic numerical sanity
   (energy finite, gradient shape correct, JAX transforms work).
-- **`tests/test_structure.py`** — structural check: every molecule with
-  `pes/` has a `coords/` package, and each PES's `_coord_system_type` is
-  exported by that molecule's own `coords/`.
+- **`tests/test_structure.py`** — structural checks:
+  - every molecule with `pes/` has a `coords/` package,
+  - every `CoordinateSystem` subclass exported by `coords/` implements `to_cartesian` (is not abstract), and
+  - each PES's `_coord_system_type` is exported by that molecule's own `coords/`.
 
 A PR that adds a PES without the matching `coords/` package will fail
 `test_structure.py` and cannot be merged.
