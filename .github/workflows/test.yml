@@ -32,4 +32,4 @@ jobs:
 
       - name: Run sanity tests
         run: |
-          PYTHONPATH=src pytest tests/test_sanity.py -v --tb=short
+          PYTHONPATH=src pytest tests/keo_pes_binding.py -v --tb=short
