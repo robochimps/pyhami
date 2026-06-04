@@ -203,7 +203,7 @@ class TransformedCoordinateSystem(CoordinateSystem):
         self.base = base
         self.transform = transform
 
-    def __call__(self, q_new: jax.Array) -> jax.Array:
+    def to_cartesian(self, q_new: jax.Array) -> jax.Array:
         return self.base(self.transform.inverse(q_new))
 
     def inverse(self, xyz: jax.Array) -> jax.Array:
