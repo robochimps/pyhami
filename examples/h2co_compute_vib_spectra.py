@@ -22,10 +22,12 @@ import jax
 from numpy.polynomial.hermite import hermgauss
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2co.coords import X2YZCoords, H2COIResNetTransformation
+from pyhami.molecules.h2co.coords import X2YZCoords, H2COIResNetTransformation, H2COLinearTransformation
+
 from pyhami.molecules.h2co.pes import AlRefaie
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
+
 from utils import hermite_basis
 
 jax.config.update("jax_enable_x64", True)
@@ -34,8 +36,8 @@ if __name__ == "__main__":
     # ── Molecule setup ────────────────────────────────────────────────────────
     masses      = molecular_masses([Atom.C, Atom.O, Atom.H, Atom.H])
     base_coords = X2YZCoords(masses)
-    transf      = H2COIResNetTransformation()
-
+    #transf      = H2COIResNetTransformation()
+    transf = H2COLinearTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
     pes = AlRefaie(transf_coords)
     keo = KEO(transf_coords)
