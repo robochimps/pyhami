@@ -18,8 +18,8 @@ authors = [
 dependencies = [
     "numpy",
     "jax",
-    "flax", 
     "joblib",
+    "huggingface_hub",
 ]
 
 [[project.maintainers]]
@@ -34,10 +34,13 @@ pyhami = ["build/*.so", "build/*.dylib", "molecules/**/params/**/*", "molecules/
 
 # ── cibuildwheel ─────────────────────────────────────────────────────────────
 # Run with:  python -m cibuildwheel --platform macos
-# Or via GitHub Actions (see .github/workflows/build_wheels.yml).
+# Or via GitHub Actions (see .github/workflows/build_wheels_macos.yml).
 #
 # LLVM_BIN, FLANG_BIN, ENZYME_SO, FORTRAN_RT must be set before cibuildwheel
 # is invoked — the GitHub Actions workflow does this via brew --prefix.
+#
+# iResNet coordinate transformation is NOT compiled locally.  It is loaded
+# from HuggingFace at runtime by H2SIResNetTransformation().
 
 [tool.cibuildwheel]
 # Build for Python 3.11, 3.12, 3.13.  Each produces one wheel per platform
