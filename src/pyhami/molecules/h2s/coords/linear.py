@@ -25,7 +25,6 @@ Usage
     from pyhami.molecules.h2s.coords import XYZCoords
     from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
     from pyhami.core.coords import TransformedCoordinateSystem
-    from pyhami.core.pes import TransformedPES
     from pyhami.molecules.h2s.pes import Tyuterev
     from pyhami.core.keo import KEO
 
@@ -33,8 +32,11 @@ Usage
     base_coords = XYZCoords(masses)
     transf      = H2SLinearTransformation()
 
-    keo = KEO(TransformedCoordinateSystem(base_coords, transf))
-    pes = TransformedPES(Tyuterev(base_coords), transf)
+    # Wrap the base coordinates with the transformation, then build the
+    # PES and KEO directly on the transformed coordinate system.
+    transf_coords = TransformedCoordinateSystem(base_coords, transf)
+    pes = Tyuterev(transf_coords)
+    keo = KEO(transf_coords)
 
     # Both now accept dimensionless q̃
     energy = pes(q_tilde)
