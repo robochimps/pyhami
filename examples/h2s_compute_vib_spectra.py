@@ -1,17 +1,18 @@
 """
 Computes vibrational spectra for H2S using the Tyuterev PES and the Watson form
-of the KEO. An optimized coordinate system is loaded and used to obtain improved accuracy.
+of the KEO. An optimized coordinate system is loaded from HuggingFace and used
+to obtain improved accuracy.
 """
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2s.coords import XYZCoords
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
+from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
+
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
+
 from pyhami.molecules.h2s.pes import Tyuterev
 from pyhami.core.keo import KEO
-from pyhami.core.coords import (
-    LinearTransformation,
-    TransformedCoordinateSystem,
-)
+from pyhami.core.coords import TransformedCoordinateSystem
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -26,11 +27,11 @@ jax.config.update("jax_enable_x64", True)
 if __name__ == "__main__":
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
     base_coords = XYZCoords(masses)
-    pes_base = Tyuterev(base_coords)
+    transf = H2SLinearOptTransformation()
     #transf = H2SLinearTransformation()
-    transf = H2SIResNetTransformation()
+    
+    #transf = H2SIResNetTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-
     pes = Tyuterev(transf_coords)
     keo = KEO(transf_coords)
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
@@ -39,15 +40,15 @@ if __name__ == "__main__":
     batch_pes = jax.jit(jax.vmap(pes))
     # generate grid — need n^3 >> n_basis to avoid rank deficiency
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
-    xi, w = hermgauss(30)
-    xb, wb = hermgauss(60)
+    xi, w = hermgauss(15)
+    xb, wb = hermgauss(30)
     grids = np.meshgrid(*([xi] * 2 + [xb]), indexing="ij")
     w = np.prod(np.meshgrid(*([w] * 2 + [wb]), indexing="ij"), axis=0).flatten()
 
     x = np.stack(grids, axis=-1).reshape(-1, 3)
 
     # compute Hermite basis functions 
-    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=20)
+    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=15)
     # compute kinetic and potential energy matrices
     g_at_grid = batch_Gmat(x)
     U_at_grid = batch_pseudo(x)
