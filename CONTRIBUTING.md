@@ -398,32 +398,73 @@ the wrapped system.
 
 ---
 
+## Before opening a PR
+
+**You do not need LLVM / flang / Enzyme to contribute.** Almost everything is
+checkable with just Python + JAX, and the actual Fortran compilation is done for
+you by CI.
+
+Install the package and the test tools:
+
+```bash
+SKIP_FORTRAN_BUILD=1 pip install -e .   # numpy, jax, joblib, huggingface_hub
+pip install pytest
+```
+
+`SKIP_FORTRAN_BUILD=1` skips compiling the **Fortran** libraries (the only part
+that needs LLVM/flang/Enzyme).  Your own Python PES/DMS is just Python — it is
+installed and importable normally, so you can build and test it. (Without the
+flag, a source install tries to run `build_all.sh` and fails when the toolchain
+is absent.)  Only drop the flag if you have the toolchain and want the Fortran
+backends compiled too.
+
+Then run the checks (none of these need the Fortran toolchain):
+
+```bash
+PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
+```
+
+1. **Structural tests** (`tests/keo_pes_binding.py`, `tests/keo_dms_binding.py`)
+   — every PES/DMS is paired with a coordinate system in its own molecule
+   package, every `CoordinateSystem` implements `to_cartesian`, and all
+   `coords`/`pes`/`dms` packages import cleanly.
+2. **Fortran static lint** (`tests/test_fortran_lint.py`) — without compiling, it
+   checks each `molecules/*/pes/*.{f,f90}` for the unified ABI
+   `subroutine poten(x, f)`, flags Enzyme-hostile constructs on the active path
+   (I/O, `trim()`/`select case(trim(...))`, `stop`), and warns about
+   single-precision float literals — catching the most common Fortran mistakes
+   before you ever build.
+
+For numerical changes to a pure-JAX surface, also run the broader sanity suite
+(`PYTHONPATH=src pytest tests/test_sanity.py -v`).
+
+**Building the Fortran locally is optional.** If you *want* to compile it without
+installing a toolchain by hand, use [nix](https://nixos.org), which fetches the
+exact compilers from the binary cache:
+
+```bash
+nix-shell -p enzyme llvmPackages.flang llvmPackages.llvm llvmPackages.clang \
+  --run 'bash build_all.sh'      # see build_wheels_linux.yml for env setup
+```
+
+Otherwise, just push the PR. For PRs that touch Fortran or build files, CI
+compiles your surface on Linux x86_64 with the full LLVM/flang/Enzyme toolchain
+and smoke-tests it by constructing and evaluating each Fortran backend — so a
+contributor without the toolchain still gets a real build + evaluation check on
+the PR. (macOS arm64 wheels are additionally built on release.)
+
 ## CI checks
 
-The structural tests run on every push and pull request
-(`.github/workflows/test.yml`):
+The structural and lint tests run on every push and pull request
+(`.github/workflows/test.yml`): `keo_pes_binding.py`, `keo_dms_binding.py`, and
+`test_fortran_lint.py` — the same ones you run locally above. A PR that adds a
+PES or DMS without the matching `coords/` package (or with a `_coord_system_type`
+that lives in another molecule), or a Fortran source that fails the lint, will
+fail these and cannot be merged.
 
-- **`tests/keo_pes_binding.py`** — structural checks for PES: every molecule with
-  a `pes/` package has a `coords/` package; every exported `CoordinateSystem`
-  implements `to_cartesian`; each PES's `_coord_system_type` is exported by that
-  molecule's own `coords/`.
-- **`tests/keo_dms_binding.py`** — the same structural checks for DMS.
-
-A PR that adds a PES or DMS without the matching `coords/` package (or with a
-`_coord_system_type` that lives in another molecule) will fail these and cannot
-be merged. Run them locally before opening a PR:
-
-```bash
-PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py -v
-```
-
-There is also a broader numerical suite, **`tests/test_sanity.py`** (finite
-energy, gradient shapes, JAX transforms). It is not yet wired into CI — run it
-locally when changing surface numerics:
-
-```bash
-PYTHONPATH=src pytest tests/test_sanity.py -v
-```
+The wheel workflows (`build_wheels_{linux,macos}.yml`) compile the Fortran PESs
+with the full LLVM/flang/Enzyme toolchain and smoke-test the resulting libraries
+by constructing and evaluating each Fortran backend.
 
 ---
 
@@ -440,7 +481,7 @@ This is the same for every contribution above.
    if helpful.
 3. Run the checks locally:
    ```bash
-   PYTHONPATH=src pytest tests/test_sanity.py tests/keo_pes_binding.py tests/keo_dms_binding.py -v
+   PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
    ```
 4. Commit and push your branch, then open a pull request targeting `main`.
    Describe what you added and reference any related issue.
