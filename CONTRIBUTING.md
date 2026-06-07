@@ -132,20 +132,60 @@ __all__ = ["MyPES"]
 
 Use this when you already have a validated Fortran surface and want native
 performance with Enzyme-generated gradients. The Python wrapper subclasses
-`pyhami.core.pes.FortranPES`; the surface itself is compiled to a shared library
-via the XLA FFI bridge.
+`pyhami.core.pes.FortranPES`; the surface is compiled to a shared library by a
+single **generic** Enzyme + XLA FFI bridge (`bridge/enzyme_bridge.c` and
+`bridge/ffi_bridge.cpp`) — you do **not** write per-molecule bridge code.
 
-Steps (use the H₂S Tyuterev surface as the reference implementation —
-`pes/tyuterev.f90` + `pes/tyuterev_ffi.py`):
+**The unified Fortran ABI.** Your clean source must expose exactly one entry
+point with this signature:
 
-1. **Add the Fortran source** to the molecule's `pes/` directory. It must expose
-   a batched energy entry point (see `bridge/ffi_bridge.cpp` and the existing
-   `*.f90` files for the expected `poten_batch` / gradient signatures).
-2. **Wire it into the build.** The toolchain (Fortran → LLVM IR → Enzyme AD →
-   `libpes`, then `ffi_bridge.cpp` → `libpes_ffi.{so,dylib}`) is driven by
-   `build_one.sh` / `build_all.sh`; the C/Enzyme and FFI bridges live in
-   `bridge/`. Follow an existing molecule's entry in `build_all.sh`.
-3. **Write the Python wrapper:**
+```fortran
+subroutine poten(x, f)
+  implicit none
+  double precision, intent(in)  :: x(<dof>)   ! canonical units: Å, rad
+  double precision, intent(out) :: f          ! energy in cm^-1
+end subroutine poten
+```
+
+A thin shim that unpacks `x`, converts units/coordinates, and calls your
+numeric kernel is the norm — see `h2s/pes/tyuterev.f90` (identity),
+`hcn/pes/harris.f` (Å→Bohr, cos(γ), Hartree→cm⁻¹ done in the shim), and
+`nh3/pes/polyansky.f90` (array repack into the kernel). Enzyme
+differentiates through the shim, so gradients come back in cm⁻¹ per Å/rad
+automatically. The generic bridge derives `dof` from the input array, so any
+arity works with no bridge changes.
+
+**The active path must be Enzyme-clean.** The Enzyme AD pass cannot
+differentiate certain constructs; keep these off the path from `poten` to `f`:
+
+- I/O — `print`, `write`, `read`, `open`, `close`, `format`;
+- string handling — `character` variables, `trim()`, `select case(trim(...))`;
+- `stop` / `error stop`;
+- mutable global state — `common` blocks, `save` variables, module state.
+
+Debug `print`/`write` statements should simply be removed. Also write
+floating-point literals in double-precision `D` notation (`1.5D0`, not `1.5` or
+`1.5E0`), which otherwise truncate to single precision.
+
+**One self-contained source.** Ship the surface as a *single* Fortran file that
+contains everything it needs — if your kernel depends on Fortran modules,
+concatenate them into the one file in dependency order (modules before the units
+that `use` them). See `nh3/pes/polyansky.f90`, which bundles its
+`accuracy`/`moltype` stubs, the `MLpoten` kernel, and the `poten` shim.
+
+**Naming.** Name the file after the surface's author, matching the PES class
+(e.g. `tyuterev.f90`, `harris.f`, `polyansky.f90`). The extension selects the
+Fortran form: `.f90` for free-form, `.f` for fixed-form (F77) — `build_all.sh`
+detects the form from the extension, so no flags are needed.
+
+Steps:
+
+1. **Add your source** — `molecules/<mol>/pes/<author>.f90` (or `.f`) exposing
+   `poten(x, f)`. That's the *only* build step: `build_all.sh`
+   **auto-discovers** every `molecules/*/pes/*.{f,f90}` and builds
+   `libpes_<mol>` / `libpes_ffi_<mol>` with the generic bridges. No edits to
+   `build_all.sh`.
+2. **Write the Python wrapper:**
 
    ```python
    import platform
@@ -155,7 +195,7 @@ Steps (use the H₂S Tyuterev surface as the reference implementation —
 
    _DOF = 3
    _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
-   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi.{_LIBEXT}"
+   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_<mol>.{_LIBEXT}"
 
    class MyPESFortran(FortranPES):
        _coord_system_type = MyCoords
@@ -164,13 +204,16 @@ Steps (use the H₂S Tyuterev surface as the reference implementation —
            super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)
    ```
 
-   If the Fortran code already uses Å/rad and returns cm⁻¹, no override is
-   needed. Otherwise override `__call__`, convert, and call
-   `super().__call__(q_converted)`.
+   No `__call__` override is needed when `poten` already takes the coordinate
+   system's canonical `q`. Only override it if the coordinate system's `q`
+   differs from the surface's native coordinates by a transform you'd rather
+   keep in JAX (e.g. NH₃'s MORBID→valence-angle conversion).
 
 A Fortran wrapper should be a drop-in replacement for the pure-JAX version
 (identical interface and units). Where both exist, add a
 `tests/<molecule>_fortran_vs_python.py` consistency check (see existing ones).
+If the Enzyme pass fails in `build_all.sh`, an unsupported construct is almost
+certainly still on the active path — see the list above.
 
 ---
 
