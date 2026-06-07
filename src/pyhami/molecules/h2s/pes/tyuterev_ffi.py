@@ -18,7 +18,7 @@ Under :func:`jax.vmap` the handler uses ``vmap_method="broadcast_all"``:
 JAX prepends the batch dimension and routes the full ``(N, 3)`` array to
 the C batch loop in a single XLA dispatch — no scan, no per-point overhead.
 
-Requires ``pyhami/build/libpes_ffi.{dylib,so}`` built by ``build_all.sh``.
+Requires ``pyhami/build/libpes_ffi_h2s.{dylib,so}`` built by ``build_all.sh``.
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ from pyhami.molecules.h2s.coords import XYZCoords
 # Degrees of freedom for H₂S: r1, r2, alpha
 _DOF = 3
 
-# libpes_ffi sits in pyhami/build/ — three levels up from this file
+# libpes_ffi_h2s sits in pyhami/build/ — three levels up from this file
 _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
-_LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi.{_LIBEXT}"
+_LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_h2s.{_LIBEXT}"
 
 
 class TyuterevFortran(FortranPES):
@@ -63,7 +63,7 @@ class TyuterevFortran(FortranPES):
     Raises
     ------
     ImportError
-        If ``libpes_ffi.{dylib,so}`` is not found in ``pyhami/build/``.
+        If ``libpes_ffi_h2s.{dylib,so}`` is not found in ``pyhami/build/``.
         Run ``cd pyhami && bash build_all.sh`` to build it.
     """
 
@@ -72,7 +72,7 @@ class TyuterevFortran(FortranPES):
     def __init__(self, coord_system: XYZCoords) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
-                f"libpes_ffi.{_LIBEXT} not found at {_LIBPATH}.\n"
+                f"libpes_ffi_h2s.{_LIBEXT} not found at {_LIBPATH}.\n"
                 "Run:  cd pyhami && bash build_all.sh"
             )
         super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)

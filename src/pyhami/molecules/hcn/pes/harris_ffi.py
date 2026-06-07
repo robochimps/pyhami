@@ -17,20 +17,15 @@ Public coordinate convention (canonical Å/rad — same as :class:`Harris`)::
     q[1] = R     — H-to-CN-COM distance    [Å]
     q[2] = gamma — bending angle           [rad]  (0 = HCN, π = CNH)
 
-Internal convention (Fortran ``potv`` subroutine)::
-
-    q[0] = smallr  [Bohr]
-    q[1] = bigR    [Bohr]
-    q[2] = cos(gamma)
-
-The Å→Bohr and gamma→cos(gamma) conversion is applied transparently in
-:meth:`__call__` before dispatch.  The Fortran subroutine (``VQZANO+.f90``)
-returns energy in **Hartree**; this wrapper multiplies by ``219474.624``
-to produce **cm⁻¹**, matching the pure-JAX backend exactly.
+The Å→Bohr, gamma→cos(gamma) and Hartree→cm⁻¹ conversions are performed
+inside the Fortran unified-ABI entry point ``poten(x, f)``
+(``vqzano_clean.f90``), so this wrapper passes canonical Å/rad coordinates
+straight through and Enzyme differentiates through the conversions —
+gradients arrive in cm⁻¹/Å and cm⁻¹/rad, matching the pure-JAX backend.
 
 Under :func:`jax.vmap` the handler uses ``vmap_method="broadcast_all"``:
-JAX prepends the batch dimension and routes the full ``(N, 3)`` array
-(in Bohr/cos convention) to the C batch loop in a single XLA dispatch.
+JAX prepends the batch dimension and routes the full ``(N, 3)`` array to the
+C batch loop in a single XLA dispatch.
 
 Requires ``pyhami/build/libpes_ffi_hcn.{dylib,so}`` built by
 ``build_all.sh``.
@@ -40,9 +35,6 @@ from __future__ import annotations
 
 import platform
 from pathlib import Path
-
-import jax
-import jax.numpy as jnp
 
 from pyhami.core.pes import FortranPES
 from pyhami.molecules.hcn.coords import JacobiCoords
@@ -54,10 +46,6 @@ _DOF = 3
 #   harris_ffi.py → pes/ → hcn/ → molecules/ → pyhami/ → (repo root)/build/
 _LIBEXT  = "dylib" if platform.system() == "Darwin" else "so"
 _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_hcn.{_LIBEXT}"
-
-# Unit conversions
-_ANG2BOHR = 1.8897261246257702   # Ångström → Bohr
-_EH2CM    = 219474.624            # Hartree → cm⁻¹
 
 
 class HarrisFortran(FortranPES):
@@ -100,28 +88,6 @@ class HarrisFortran(FortranPES):
             )
         super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)
 
-    def __call__(self, q: jax.Array) -> jax.Array:
-        """Return potential energy in cm⁻¹.
-
-        Parameters
-        ----------
-        q : jax.Array, shape (3,)
-            ``(r [Å], R [Å], gamma [rad])`` — CN bond length, H-to-CN-COM
-            distance, and bending angle.
-
-        Returns
-        -------
-        jax.Array
-            Scalar potential energy in cm⁻¹.
-        """
-        # Convert canonical Å/rad → Bohr/cos(gamma) for the Fortran FFI.
-        # JAX traces through this conversion so gradients w.r.t. q arrive
-        # in cm⁻¹/Å and cm⁻¹/rad, consistent with the Python backend.
-        q_internal = jnp.array([
-            q[0] * _ANG2BOHR,   # r : Å → Bohr
-            q[1] * _ANG2BOHR,   # R : Å → Bohr
-            jnp.cos(q[2]),       # gamma [rad] → cos(gamma)
-        ])
-        # FortranPES.__call__ dispatches to Enzyme-differentiated Fortran
-        # potv_ and returns energy in Hartree.  Multiply to cm⁻¹.
-        return super().__call__(q_internal) * _EH2CM
+    # No __call__ override needed: the unified-ABI Fortran entry point
+    # poten(x, f) takes canonical (r [Å], R [Å], gamma [rad]) and returns
+    # cm⁻¹, so FortranPES.__call__ dispatches q straight through.
