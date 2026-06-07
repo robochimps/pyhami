@@ -208,7 +208,7 @@ module pot_user
    real(ark)            ::  v0,rhoe,v1,v2,v3,v4,v5,v6,rho,re14,aa1,tau
    real(ark)            ::  sinrho,alpha,coro,tau_2,cosalpha,sinphi,phi1,phi2,phi3,delta
       !
-      if (verbose>=6) write(out,"('MLpoten_xy3_morbid_10/start')") 
+      ! [enzyme-disabled] if (verbose>=6) write(out,"('MLpoten_xy3_morbid_10/start')")
       !
       re14    = molec%req(1)
       !
@@ -414,7 +414,7 @@ force2(74)=-4.02427755_ark
 !      !
       f=f1+f2*force(305)
 !      !
-      if (verbose>=6) write(out,"('MLpoten_xy3_morbid_10/end')") 
+      ! [enzyme-disabled] if (verbose>=6) write(out,"('MLpoten_xy3_morbid_10/end')")
  
  end function MLpoten_xy3_morbid_Roman_10
 
