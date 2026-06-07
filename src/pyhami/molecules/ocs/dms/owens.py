@@ -15,8 +15,6 @@ Units:
 """
 from __future__ import annotations
 
-from typing import Callable
-
 import jax
 import numpy as np
 from jax import numpy as jnp
@@ -747,38 +745,15 @@ PARAMS_VAL = np.array([float(elem) for elem in PARAMS_STRING.split()[3::4]])
 
 
 
-def internal_to_cartesian(q):
-    r1, r2, a = q
-    return jnp.array(
-        [
-            [r1 * jnp.sin(a), 0.0,  - r1 * jnp.cos(a) + r2],  # O
-            [0, 0.0, r2],  # C
-            [0.0, 0.0, 0.0],  # S
-        ],
-        dtype=jnp.float64,
-    )
-
-def internal_to_cartesian_bisect(q):
-    r1, r2, a = q
-    return jnp.array(
-        [
-            [- r1 * jnp.sin(a/2), 0.0,  - r1 * jnp.cos(a/2)],  # O
-            [0, 0.0, 0.0],  # C
-            [r2 * jnp.sin(a/2), 0.0,  - r2 * jnp.cos(a/2) ],  # S
-        ],
-        dtype=jnp.float64,
-    )
-
-
 # Input in valence-bond coordinates is assumed
 def _dipole(q, q_to_cartesian):
-    xyz = q_to_cartesian(q)  # assuming order of atoms: O C S
-    xyz_C = xyz[1]
+    xyz = q_to_cartesian(q)  # OCS XYZCoords order: C, O, S
+    xyz_C = xyz[0]
     xyz = xyz - xyz_C
 
-    roc = jnp.linalg.norm(xyz[0])
+    roc = jnp.linalg.norm(xyz[1])
     rcs = jnp.linalg.norm(xyz[2])
-    ros = jnp.linalg.norm(xyz[0] - xyz[2])
+    ros = jnp.linalg.norm(xyz[1] - xyz[2])
 
     rocref = 1.158214
     rcsref = 1.565817
@@ -807,7 +782,7 @@ def _dipole(q, q_to_cartesian):
     afunc2 = jnp.concatenate((afunc2, afunc2))
 
     afunc = jnp.concatenate(
-        (afunc1[:n, None] * xyz[0], afunc2[n:, None] * xyz[2]), axis=0
+        (afunc1[:n, None] * xyz[1], afunc2[n:, None] * xyz[2]), axis=0
     )
     dip = jnp.dot(PARAMS_VAL, afunc)
     return dip
@@ -818,33 +793,32 @@ class Owens(DipoleSurface):
 
     Interface consistent with the framework::
 
-        coords = XYZCoords(molecular_masses([Atom.O, Atom.C, Atom.S]))
+        coords = XYZCoords(molecular_masses([Atom.C, Atom.O, Atom.S]))
         dms = Owens(coords)
         mu       = dms(q)                          # q: (3,) → (3,) [Debye]
         batch_mu = jax.jit(jax.vmap(dms))(q_batch) # (N, 3) → (N, 3)
 
-    Uses the standard bisecting frame for the Cartesian conversion by default.
-    Pass ``bisect=False`` to use the non-bisecting frame.
+    The dipole is built from the C→O and C→S bond vectors of the supplied
+    coordinate system's embedding, so it is returned in that system's
+    molecule-fixed frame (the dipole magnitude is frame-invariant).
 
     Parameters
     ----------
     coord_system : CoordinateSystem
         OCS :class:`~pyhami.molecules.ocs.coords.XYZCoords` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
-        one).  Used for type validation and transparent
-        transformed-coordinate support.
-    bisect : bool, optional
-        If True (default) use ``internal_to_cartesian_bisect``; otherwise
-        use ``internal_to_cartesian``.
+        one).  Used for type validation, the Cartesian embedding, and
+        transparent transformed-coordinate support.
     """
 
     _coord_system_type = XYZCoords
 
-    def __init__(self, coord_system, bisect: bool = True) -> None:
+    def __init__(self, coord_system) -> None:
         super().__init__(coord_system)
-        self._q_to_cartesian = (
-            internal_to_cartesian_bisect if bisect else internal_to_cartesian
-        )
+        # Use the *base* embedding: the __call__ wrapper has already mapped
+        # transformed coordinates back to physical ones before _dipole runs.
+        base = coord_system.base if self._transf is not None else coord_system
+        self._q_to_cartesian = base.to_cartesian
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return _dipole(q, self._q_to_cartesian)
