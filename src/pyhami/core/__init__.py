@@ -2,7 +2,8 @@
 
 Submodules
 ----------
-:mod:`pyhami.core.pes`    — :class:`PES`, :class:`FortranPES`, :class:`DipoleSurface`
+:mod:`pyhami.core.pes`    — :class:`PES`, :class:`FortranPES`
+:mod:`pyhami.core.dms`    — :class:`DipoleSurface`, :class:`FortranDipoleSurface`
 :mod:`pyhami.core.coords` — :class:`CoordinateSystem`, :class:`CoordinateTransformation`,
                              :class:`TransformedCoordinateSystem`
 :mod:`pyhami.core.keo`    — :class:`KEO`, :data:`G_to_invcm`, :data:`eps`
