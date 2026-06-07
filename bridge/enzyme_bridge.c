@@ -1,135 +1,77 @@
 /*
- * enzyme_bridge.c
+ * enzyme_bridge.c  —  GENERIC Enzyme bridge for all pyhami Fortran PESs.
  *
- * Enzyme bridge for legacy Fortran PESs with signature:
+ * Unified ABI (every molecule's clean Fortran source must expose this):
  *
- *   subroutine poten(f, r12, r32, theta)
- *     double precision, intent(out) :: f
- *     double precision, intent(in)  :: r12, r32, theta
+ *   subroutine poten(x, f)
+ *     double precision, intent(in)  :: x(<dof>)   ! canonical units: Å, rad
+ *     double precision, intent(out) :: f          ! energy in cm^-1
  *
- * Output comes first, then individual scalar coordinates.
- * This matches the convention of most published Fortran PESs.
+ * i.e. a single array-in / scalar-out entry point named `poten`
+ * (Fortran-mangled `poten_`).  Each surface unpacks `x` and converts
+ * units internally, so this bridge needs no per-molecule knowledge — the
+ * number of degrees of freedom `dof` is passed in at run time by the FFI
+ * bridge (derived from the input buffer shape).
  *
- * Enzyme reverse-mode ABI:
- *   - f     is active output  → enzyme_dup  (f, df pair)
- *   - r12   is active input   → enzyme_dup  (r12, dr12 pair)
- *   - r32   is active input   → enzyme_dup  (r32, dr32 pair)
- *   - theta is active input   → enzyme_dup  (theta, dtheta pair)
+ * This file is compiled to LLVM IR, linked with the molecule's PES IR, and
+ * run through the Enzyme reverse-mode AD pass (see build_all.sh Part A).
  *
- * To add a new PES with the same signature, add:
- *   1. A forward declaration
- *   2. One ENZYME_GRAD_POTEN3() call (or ENZYME_GRAD_POTEN2 for 2 coords, etc.)
+ * Exports (consumed by ffi_bridge.cpp):
+ *   poten_batch(int n, int dof, double *coords, double *energies)
+ *   poten_batch_grad(int n, int dof, double *coords, double *grads)
+ *
+ * coords layout: row-major (n, dof) — [x0_0..x0_{dof-1}, x1_0.., ...],
+ * matching NumPy's default C-contiguous layout.
+ *
+ * ── If the build fails in the Enzyme pass ([4/5] in build_all.sh) ──────────
+ * Enzyme can only differentiate a "clean" numeric routine.  The usual causes
+ * of failure are constructs left on the active (differentiated) code path:
+ *   • I/O               — print / write / read / open / close / format
+ *   • string handling   — character variables, trim(), select case(trim(...))
+ *   • hard stops        — stop / error stop
+ *   • mutable global state — common blocks, save variables, module state
+ * Provide a clean `poten(x, f)` (a thin shim calling your numeric kernel is
+ * fine) with none of the above on the path from `poten` to the value `f`.
+ * See CONTRIBUTING.md → "Adding a potential energy surface (Fortran)".
  */
 
 extern int enzyme_dup;
-extern int enzyme_const;
 void __enzyme_autodiff(void *, ...);
 
-/* ── Forward declarations ────────────────────────────────────────────────── */
-/* signature: (output, coord1, coord2, ...) all double* */
-void poten_(double *f, double *r12, double *r32, double *theta);
+/* Unified Fortran entry point: subroutine poten(x, f)  →  symbol poten_ */
+void poten_(double *x, double *f);
 
-/* ── Macros for common arities ───────────────────────────────────────────── *
- *                                                                            *
- * ENZYME_GRAD_POTEN1(fn)  — 1 coordinate:  fn(f, r1)                       *
- * ENZYME_GRAD_POTEN2(fn)  — 2 coordinates: fn(f, r1, r2)                   *
- * ENZYME_GRAD_POTEN3(fn)  — 3 coordinates: fn(f, r1, r2, r3)               *
- * ENZYME_GRAD_POTEN4(fn)  — 4 coordinates: fn(f, r1, r2, r3, r4)           *
- *                                                                            *
- * Each macro generates:                                                      *
- *   void <fn>_grad(double *f,  double *df,                                  *
- *                  double *r1, double *dr1, ...)                             *
- *                                                                            *
- * Caller must:                                                               *
- *   - set *df = 1.0   (reverse-mode seed)                                   *
- *   - zero-initialise all dr* arrays   (gradient accumulators)              *
- * ─────────────────────────────────────────────────────────────────────────── */
-
-#define ENZYME_GRAD_POTEN1(fn)                                   \
-void fn##_grad(double *f,  double *df,                           \
-               double *r1, double *dr1)                          \
-{                                                                \
-    __enzyme_autodiff((void *)fn,                                \
-                      enzyme_dup, f,  df,                        \
-                      enzyme_dup, r1, dr1);                      \
+/* Reverse-mode gradient of poten w.r.t. the coordinate array x.
+ *
+ *   dx must be zero-initialised (gradient accumulator)
+ *   *df = 1.0 is the reverse-mode seed
+ * On return, dx[0..dof-1] = d f / d x.
+ */
+static void poten_grad(double *x, double *dx, double *f, double *df)
+{
+    __enzyme_autodiff((void *)poten_,
+                      enzyme_dup, x,  dx,
+                      enzyme_dup, f,  df);
 }
 
-#define ENZYME_GRAD_POTEN2(fn)                                   \
-void fn##_grad(double *f,  double *df,                           \
-               double *r1, double *dr1,                          \
-               double *r2, double *dr2)                          \
-{                                                                \
-    __enzyme_autodiff((void *)fn,                                \
-                      enzyme_dup, f,  df,                        \
-                      enzyme_dup, r1, dr1,                       \
-                      enzyme_dup, r2, dr2);                      \
-}
-
-#define ENZYME_GRAD_POTEN3(fn)                                   \
-void fn##_grad(double *f,  double *df,                           \
-               double *r1, double *dr1,                          \
-               double *r2, double *dr2,                          \
-               double *r3, double *dr3)                          \
-{                                                                \
-    __enzyme_autodiff((void *)fn,                                \
-                      enzyme_dup, f,  df,                        \
-                      enzyme_dup, r1, dr1,                       \
-                      enzyme_dup, r2, dr2,                       \
-                      enzyme_dup, r3, dr3);                      \
-}
-
-#define ENZYME_GRAD_POTEN4(fn)                                   \
-void fn##_grad(double *f,  double *df,                           \
-               double *r1, double *dr1,                          \
-               double *r2, double *dr2,                          \
-               double *r3, double *dr3,                          \
-               double *r4, double *dr4)                          \
-{                                                                \
-    __enzyme_autodiff((void *)fn,                                \
-                      enzyme_dup, f,  df,                        \
-                      enzyme_dup, r1, dr1,                       \
-                      enzyme_dup, r2, dr2,                       \
-                      enzyme_dup, r3, dr3,                       \
-                      enzyme_dup, r4, dr4);                      \
-}
-
-/* ── Gradient wrappers ───────────────────────────────────────────────────── */
-ENZYME_GRAD_POTEN3(poten_)   /* poten(f, r12, r32, theta) — 3 coords */
-
-/* ── Batch wrappers (single C-level call for N points) ───────────────────── *
- *                                                                             *
- * coords layout: row-major (N, 3) — [r12_0, r32_0, th_0, r12_1, r32_1, ...] *
- * This matches NumPy's default C-contiguous layout for a (N, 3) array.       *
- *                                                                             *
- * poten_batch      — energy only    (N,3) → (N,)                             *
- * poten_batch_grad — gradient only  (N,3) → (N,3)                            *
- * ─────────────────────────────────────────────────────────────────────────── */
-
-void poten_batch(int n, double *coords, double *energies)
+/* Energy only: (n, dof) → (n,). */
+void poten_batch(int n, int dof, double *coords, double *energies)
 {
     int i;
-    for (i = 0; i < n; i++) {
-        double r12 = coords[3*i    ];
-        double r32 = coords[3*i + 1];
-        double th  = coords[3*i + 2];
-        poten_(&energies[i], &r12, &r32, &th);
-    }
+    for (i = 0; i < n; i++)
+        poten_(&coords[(long)i * dof], &energies[i]);
 }
 
-void poten_batch_grad(int n, double *coords, double *grads)
+/* Gradient only: (n, dof) → (n, dof). */
+void poten_batch_grad(int n, int dof, double *coords, double *grads)
 {
-    int i;
+    int i, k;
     for (i = 0; i < n; i++) {
-        double f    = 0.0, df   = 1.0;   /* reverse-mode seed df = 1 */
-        double r12  = coords[3*i    ],  dr12 = 0.0;
-        double r32  = coords[3*i + 1],  dr32 = 0.0;
-        double th   = coords[3*i + 2],  dth  = 0.0;
-        poten__grad(&f,   &df,
-                    &r12, &dr12,
-                    &r32, &dr32,
-                    &th,  &dth);
-        grads[3*i    ] = dr12;
-        grads[3*i + 1] = dr32;
-        grads[3*i + 2] = dth;
+        double f  = 0.0;
+        double df = 1.0;                 /* reverse-mode seed */
+        double *xi = &coords[(long)i * dof];
+        double *gi = &grads[(long)i * dof];
+        for (k = 0; k < dof; k++) gi[k] = 0.0;   /* zero accumulator */
+        poten_grad(xi, gi, &f, &df);
     }
 }
