@@ -35,9 +35,9 @@ jobs:
           echo "FORTRAN_RT=$(ls ${FLANG_PREFIX}/lib/libflang_rt.runtime.dylib | head -1)" >> $GITHUB_ENV
 
       - name: Install build tools
-        run: pip install build mypy jaxlib jax
+        run: pip install build jaxlib jax
 
-      - name: Compile Fortran + MyPyC
+      - name: Compile Fortran libraries
         run: bash build_all.sh
 
       - name: Build wheel (package pre-compiled artifacts)

@@ -43,7 +43,10 @@
 #   SKIP_FFI=1   — build libpes_* only; skip XLA FFI bridges (Part B)
 #
 # ── Targets ──────────────────────────────────────────────────────────────────
-#   bash build_all.sh [h2s|hcn|nh3|iresnet_h2s|all]   (default: all)
+#   bash build_all.sh [h2s|hcn|nh3|all]   (default: all)
+#
+# Note: iResNet coordinate transformation is no longer compiled locally.
+# It is loaded from HuggingFace at runtime by H2SIResNetTransformation().
 
 set -euo pipefail
 
@@ -497,46 +500,6 @@ PYEOF
     echo "✓  Part B done: ${BUILD_DIR}/${LIB_FFI}.${LIBEXT}"
 }
 
-build_iresnet_h2s() {
-    echo ""
-    echo "════════════════════════════════════════════════════════════════"
-    echo "  pyhami build — H2S iResNet coordinate transformation (MyPyC)"
-    echo "════════════════════════════════════════════════════════════════"
-
-    # MyPyC resolves the package root from cwd, so we run it from src/
-    # so that the module is seen as pyhami.molecules.h2s.coords._iresnet_h2s
-    # and the output lands in src/pyhami/molecules/h2s/coords/ (next to the .py).
-    local SRC_REL="pyhami/molecules/h2s/coords/_iresnet_h2s.py"
-    local SRC_ABS="${REPO_ROOT}/src/${SRC_REL}"
-
-    [[ -f "$SRC_ABS" ]] || { echo "ERROR: source not found: ${SRC_ABS}"; exit 1; }
-
-    if ! python3 -m mypyc --version > /dev/null 2>&1; then
-        echo "ERROR: mypyc not found.  Install with:  pip install mypy"
-        exit 1
-    fi
-
-    local EXT
-    EXT=$(python3 -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")
-
-    echo "[1/1] Compiling ${SRC_REL} with MyPyC (from src/)..."
-    echo ""
-
-    (
-        cd "${REPO_ROOT}/src"
-        python3 -m mypyc --ignore-missing-imports "$SRC_REL"
-    )
-
-    local OUT="${REPO_ROOT}/src/pyhami/molecules/h2s/coords/_iresnet_h2s${EXT}"
-    if [[ ! -f "$OUT" ]]; then
-        echo "ERROR: expected output not found: ${OUT}"
-        exit 1
-    fi
-
-    echo ""
-    echo "✓  iResNet build done: ${OUT}"
-}
-
 # ════════════════════════════════════════════════════════════════════════════
 #  Entry point
 # ════════════════════════════════════════════════════════════════════════════
@@ -544,18 +507,16 @@ build_iresnet_h2s() {
 TARGET="${1:-all}"
 
 case "$TARGET" in
-    h2s|H2S)       build_h2s ;;
-    hcn|HCN)       build_hcn ;;
-    nh3|NH3)       build_nh3 ;;
-    iresnet_h2s)   build_iresnet_h2s ;;
+    h2s|H2S)   build_h2s ;;
+    hcn|HCN)   build_hcn ;;
+    nh3|NH3)   build_nh3 ;;
     all)
         build_h2s
         build_hcn
         build_nh3
-        build_iresnet_h2s
         ;;
     *)
-        echo "Usage: bash build_all.sh [h2s|hcn|nh3|iresnet_h2s|all]"
+        echo "Usage: bash build_all.sh [h2s|hcn|nh3|all]"
         exit 1
         ;;
 esac
@@ -570,11 +531,13 @@ echo "  HCN  libpes_hcn           : ${BUILD_DIR}/libpes_hcn.${LIBEXT}"
 echo "  HCN  libpes_ffi_hcn       : ${BUILD_DIR}/libpes_ffi_hcn.${LIBEXT}"
 echo "  NH3  libpes_nh3           : ${BUILD_DIR}/libpes_nh3.${LIBEXT}"
 echo "  NH3  libpes_ffi_nh3       : ${BUILD_DIR}/libpes_ffi_nh3.${LIBEXT}"
-echo "  H2S  iResNet coords       : src/pyhami/molecules/h2s/coords/_iresnet_h2s*.so"
 echo ""
 echo "  Python interfaces:"
 echo "    from pyhami.molecules.h2s.pes import TyuterevFortran"
 echo "    from pyhami.molecules.hcn.pes import HarrisFortran"
 echo "    from pyhami.molecules.nh3.pes import PolyanskiFortran"
+echo ""
+echo "  iResNet coordinate transformation loads from HuggingFace at runtime:"
 echo "    from pyhami.molecules.h2s.coords import H2SIResNetTransformation"
+echo "    transf = H2SIResNetTransformation()   # downloads on first use, cached thereafter"
 echo "════════════════════════════════════════════════════════════════"

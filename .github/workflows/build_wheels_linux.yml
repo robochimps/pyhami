@@ -40,10 +40,8 @@ jobs:
           nix_path: nixpkgs=channel:nixos-unstable
 
       # Install Python build tools
-      # mypy is needed for the iResNet MyPyC step (run outside nix-shell).
-      # build is needed for the wheel packaging step.
       - name: Install Python build tools
-        run: pip install build mypy jaxlib jax
+        run: pip install build jaxlib jax
 
       # Compile Fortran libraries via nix-shell
       # enzyme, LLVM tools, and Flang are injected by nix.
@@ -96,12 +94,6 @@ jobs:
               bash build_all.sh hcn
               bash build_all.sh nh3
             '
-
-      # Compile iResNet coordinate transformation (MyPyC)
-      # MyPyC only needs Python + mypy, which are installed above via pip.
-      # This step runs outside nix-shell to avoid Python environment conflicts.
-      - name: Compile iResNet (MyPyC)
-        run: bash build_all.sh iresnet_h2s
 
       - name: Build wheel (package pre-compiled artifacts)
         run: SKIP_FORTRAN_BUILD=1 python -m build --wheel --outdir wheelhouse

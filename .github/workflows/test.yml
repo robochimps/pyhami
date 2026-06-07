@@ -1,0 +1,35 @@
+name: Tests
+
+# Run on every push and on every pull request targeting main.
+# No Fortran compilation needed — pure Python/JAX only.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          pip install jax jaxlib numpy joblib huggingface_hub pytest
+
+      - name: Run sanity tests
+        run: |
+          PYTHONPATH=src pytest tests/keo_pes_binding.py -v --tb=short
