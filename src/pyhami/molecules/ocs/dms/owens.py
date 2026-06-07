@@ -1,7 +1,7 @@
 """OCS Owens (2024) dipole moment surface — JAX-native implementation.
 
 ``_dipole`` is the module-level scalar DMS function.  The :class:`Owens`
-class wraps it in the standard :class:`~pyhami.core.pes.DipoleSurface`
+class wraps it in the standard :class:`~pyhami.core.dms.DipoleSurface`
 interface using the standard internal-to-Cartesian conversion.
 
 Reference:
@@ -21,7 +21,8 @@ import jax
 import numpy as np
 from jax import numpy as jnp
 
-from pyhami.core.pes import DipoleSurface
+from pyhami.core.dms import DipoleSurface
+from pyhami.molecules.ocs.coords import XYZCoords
 
 jax.config.update("jax_enable_x64", True)
 
@@ -815,26 +816,32 @@ def _dipole(q, q_to_cartesian):
 class Owens(DipoleSurface):
     """OCS Owens (2024) DMS — JAX-native implementation.
 
-    Scalar interface consistent with the framework::
+    Interface consistent with the framework::
 
-        dms = Owens()
+        coords = XYZCoords(molecular_masses([Atom.O, Atom.C, Atom.S]))
+        dms = Owens(coords)
         mu       = dms(q)                          # q: (3,) → (3,) [Debye]
-        batch_mu = jax.jit(jax.vmap(dms))(coords) # (N, 3) → (N, 3)
+        batch_mu = jax.jit(jax.vmap(dms))(q_batch) # (N, 3) → (N, 3)
 
     Uses the standard bisecting frame for the Cartesian conversion by default.
     Pass ``bisect=False`` to use the non-bisecting frame.
 
     Parameters
     ----------
-    q : array_like, shape (3,)
-        Internal coordinates (r1, r2, alpha) — CO bond length, CS bond
-        length in Ångström, OCS bond angle in radians.
+    coord_system : CoordinateSystem
+        OCS :class:`~pyhami.molecules.ocs.coords.XYZCoords` (or a
+        :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
+        one).  Used for type validation and transparent
+        transformed-coordinate support.
     bisect : bool, optional
         If True (default) use ``internal_to_cartesian_bisect``; otherwise
         use ``internal_to_cartesian``.
     """
 
-    def __init__(self, bisect: bool = True) -> None:
+    _coord_system_type = XYZCoords
+
+    def __init__(self, coord_system, bisect: bool = True) -> None:
+        super().__init__(coord_system)
         self._q_to_cartesian = (
             internal_to_cartesian_bisect if bisect else internal_to_cartesian
         )

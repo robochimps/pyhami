@@ -2,15 +2,15 @@
 
 ``params1``, ``params2``, and ``dipole`` are module-level for direct use.
 The :class:`ALYT2013` class wraps ``dipole`` in the standard
-:class:`~pyhami.core.pes.DipoleSurface` interface.
+:class:`~pyhami.core.dms.DipoleSurface` interface.
 """
 from __future__ import annotations
 
 import jax
 import jax.numpy as jnp
 
-from pyhami.core.pes import DipoleSurface
-from pyhami.molecules.h2s.coords_xyz import internal_to_cartesian as _i2c
+from pyhami.core.dms import DipoleSurface
+from pyhami.molecules.h2s.coords import XYZCoords
 
 jax.config.update("jax_enable_x64", True)
 
@@ -185,7 +185,7 @@ params2 = [
 ]
 
 
-def dipole(q, internal_to_cartesian=_i2c):
+def dipole(q, internal_to_cartesian):
     xyz = internal_to_cartesian(q)
 
     x0, x1, x2 = xyz
@@ -575,9 +575,18 @@ class ALYT2013(DipoleSurface):
     * **u₂** = perpendicular in the molecular plane
     * **u₃** = out-of-plane normal (``u₁ × u₂``)
 
-    The coordinate transform from ``q`` to Cartesian xyz is provided by
-    :func:`pyhami.molecules.H2S.coords_xyz.internal_to_cartesian` and can
-    be overridden by passing a custom callable to :func:`dipole`.
+    The coordinate transform from ``q`` to Cartesian xyz (used to build the
+    molecule-fixed frame, which is intrinsic to this fit) is provided by
+    :func:`pyhami.molecules.h2s.coords_xyz.internal_to_cartesian` and can be
+    overridden by passing a custom callable to :func:`dipole`.
+
+    Parameters
+    ----------
+    coord_system : CoordinateSystem
+        H₂S :class:`~pyhami.molecules.h2s.coords.XYZCoords` (or a
+        :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
+        one).  Used for type validation and transparent
+        transformed-coordinate support.
 
     References
     ----------
@@ -590,13 +599,25 @@ class ALYT2013(DipoleSurface):
     --------
     >>> import jax
     >>> import jax.numpy as jnp
-    >>> from pyhami.molecules.H2S.dms import ALYT2013
-    >>> dms = ALYT2013()
+    >>> from pyhami.masses import molecular_masses, Atom
+    >>> from pyhami.molecules.h2s.coords import XYZCoords
+    >>> from pyhami.molecules.h2s.dms import ALYT2013
+    >>> coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    >>> dms = ALYT2013(coords)
     >>> q = jnp.array([1.336, 1.336, jnp.deg2rad(92.3)])
     >>> dms(q)                          # dipole vector, shape (3,)
     >>> jax.jacobian(dms)(q)            # d(mu)/dq, shape (3, 3)
     >>> jax.vmap(dms)(q[None].repeat(4, axis=0))  # batch evaluation
     """
 
+    _coord_system_type = XYZCoords
+
+    def __init__(self, coord_system) -> None:
+        super().__init__(coord_system)
+        # Use the *base* embedding: the __call__ wrapper has already mapped
+        # transformed coordinates back to physical ones before dipole() runs.
+        base = coord_system.base if self._transf is not None else coord_system
+        self._q_to_cartesian = base.to_cartesian
+
     def __call__(self, q: jax.Array) -> jax.Array:
-        return dipole(jnp.asarray(q, dtype=jnp.float64))
+        return dipole(jnp.asarray(q, dtype=jnp.float64), self._q_to_cartesian)
