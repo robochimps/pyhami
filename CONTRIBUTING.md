@@ -132,20 +132,60 @@ __all__ = ["MyPES"]
 
 Use this when you already have a validated Fortran surface and want native
 performance with Enzyme-generated gradients. The Python wrapper subclasses
-`pyhami.core.pes.FortranPES`; the surface itself is compiled to a shared library
-via the XLA FFI bridge.
+`pyhami.core.pes.FortranPES`; the surface is compiled to a shared library by a
+single **generic** Enzyme + XLA FFI bridge (`bridge/enzyme_bridge.c` and
+`bridge/ffi_bridge.cpp`) — you do **not** write per-molecule bridge code.
 
-Steps (use the H₂S Tyuterev surface as the reference implementation —
-`pes/tyuterev.f90` + `pes/tyuterev_ffi.py`):
+**The unified Fortran ABI.** Your clean source must expose exactly one entry
+point with this signature:
 
-1. **Add the Fortran source** to the molecule's `pes/` directory. It must expose
-   a batched energy entry point (see `bridge/ffi_bridge.cpp` and the existing
-   `*.f90` files for the expected `poten_batch` / gradient signatures).
-2. **Wire it into the build.** The toolchain (Fortran → LLVM IR → Enzyme AD →
-   `libpes`, then `ffi_bridge.cpp` → `libpes_ffi.{so,dylib}`) is driven by
-   `build_one.sh` / `build_all.sh`; the C/Enzyme and FFI bridges live in
-   `bridge/`. Follow an existing molecule's entry in `build_all.sh`.
-3. **Write the Python wrapper:**
+```fortran
+subroutine poten(x, f)
+  implicit none
+  double precision, intent(in)  :: x(<dof>)   ! canonical units: Å, rad
+  double precision, intent(out) :: f          ! energy in cm^-1
+end subroutine poten
+```
+
+A thin shim that unpacks `x`, converts units/coordinates, and calls your
+numeric kernel is the norm — see `h2s/pes/tyuterev.f90` (identity),
+`hcn/pes/harris.f` (Å→Bohr, cos(γ), Hartree→cm⁻¹ done in the shim), and
+`nh3/pes/polyansky.f90` (array repack into the kernel). Enzyme
+differentiates through the shim, so gradients come back in cm⁻¹ per Å/rad
+automatically. The generic bridge derives `dof` from the input array, so any
+arity works with no bridge changes.
+
+**The active path must be Enzyme-clean.** The Enzyme AD pass cannot
+differentiate certain constructs; keep these off the path from `poten` to `f`:
+
+- I/O — `print`, `write`, `read`, `open`, `close`, `format`;
+- string handling — `character` variables, `trim()`, `select case(trim(...))`;
+- `stop` / `error stop`;
+- mutable global state — `common` blocks, `save` variables, module state.
+
+Debug `print`/`write` statements should simply be removed. Also write
+floating-point literals in double-precision `D` notation (`1.5D0`, not `1.5` or
+`1.5E0`), which otherwise truncate to single precision.
+
+**One self-contained source.** Ship the surface as a *single* Fortran file that
+contains everything it needs — if your kernel depends on Fortran modules,
+concatenate them into the one file in dependency order (modules before the units
+that `use` them). See `nh3/pes/polyansky.f90`, which bundles its
+`accuracy`/`moltype` stubs, the `MLpoten` kernel, and the `poten` shim.
+
+**Naming.** Name the file after the surface's author, matching the PES class
+(e.g. `tyuterev.f90`, `harris.f`, `polyansky.f90`). The extension selects the
+Fortran form: `.f90` for free-form, `.f` for fixed-form (F77) — `build_all.sh`
+detects the form from the extension, so no flags are needed.
+
+Steps:
+
+1. **Add your source** — `molecules/<mol>/pes/<author>.f90` (or `.f`) exposing
+   `poten(x, f)`. That's the *only* build step: `build_all.sh`
+   **auto-discovers** every `molecules/*/pes/*.{f,f90}` and builds
+   `libpes_<mol>` / `libpes_ffi_<mol>` with the generic bridges. No edits to
+   `build_all.sh`.
+2. **Write the Python wrapper:**
 
    ```python
    import platform
@@ -155,7 +195,7 @@ Steps (use the H₂S Tyuterev surface as the reference implementation —
 
    _DOF = 3
    _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
-   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi.{_LIBEXT}"
+   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_<mol>.{_LIBEXT}"
 
    class MyPESFortran(FortranPES):
        _coord_system_type = MyCoords
@@ -164,13 +204,16 @@ Steps (use the H₂S Tyuterev surface as the reference implementation —
            super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)
    ```
 
-   If the Fortran code already uses Å/rad and returns cm⁻¹, no override is
-   needed. Otherwise override `__call__`, convert, and call
-   `super().__call__(q_converted)`.
+   No `__call__` override is needed when `poten` already takes the coordinate
+   system's canonical `q`. Only override it if the coordinate system's `q`
+   differs from the surface's native coordinates by a transform you'd rather
+   keep in JAX (e.g. NH₃'s MORBID→valence-angle conversion).
 
 A Fortran wrapper should be a drop-in replacement for the pure-JAX version
 (identical interface and units). Where both exist, add a
 `tests/<molecule>_fortran_vs_python.py` consistency check (see existing ones).
+If the Enzyme pass fails in `build_all.sh`, an unsupported construct is almost
+certainly still on the active path — see the list above.
 
 ---
 
@@ -355,32 +398,108 @@ the wrapped system.
 
 ---
 
+## Before opening a PR
+
+**You do not need LLVM / flang / Enzyme to contribute.** Almost everything is
+checkable with just Python + JAX, and the actual Fortran compilation is done for
+you by CI. Both paths below start from a pytest install:
+
+```bash
+pip install pytest
+```
+
+### If you are contributing a Python (pure-JAX) PES / DMS / coordinate system / transformation
+
+Install the package **without** the Fortran build, then exercise your surface
+directly — that *is* your check that it works:
+
+```bash
+SKIP_FORTRAN_BUILD=1 pip install -e .    # numpy, jax, joblib, huggingface_hub
+```
+
+`SKIP_FORTRAN_BUILD=1` skips compiling the Fortran libraries (the only part that
+needs LLVM/flang/Enzyme). Your Python surface is just Python — installed and
+importable normally. Without the flag a source install tries to run
+`build_all.sh` and fails when the toolchain is absent.
+
+Then verify it imports, evaluates, and differentiates:
+
+```bash
+python -c "
+import jax, jax.numpy as jnp
+from pyhami.masses import molecular_masses, Atom
+from pyhami.molecules.<mol>.coords import <Coords>
+from pyhami.molecules.<mol>.pes import <YourPES>
+pes = <YourPES>(<Coords>(molecular_masses([...])))
+q = jnp.array([...])
+print('E   =', float(pes(q)))            # finite, in cm^-1
+print('grad=', jax.grad(pes)(q).shape)   # jax.grad / jax.hessian / jax.vmap all work
+"
+```
+
+### If you are contributing a Fortran PES
+
+You almost certainly don't have LLVM/flang/Enzyme locally, and you don't need
+them. Static-check your source with the lint (no compiler required) before
+pushing:
+
+```bash
+PYTHONPATH=src pytest tests/test_fortran_lint.py -v
+```
+
+It verifies each `molecules/*/pes/*.{f,f90}` exposes the unified ABI
+`subroutine poten(x, f)`, flags Enzyme-hostile constructs on the active path
+(I/O, `trim()`/`select case(trim(...))`, `stop`), and warns about
+single-precision float literals — the most common reasons a Fortran build fails.
+Then push the PR: CI compiles your surface on Linux x86_64 with the full
+toolchain and smoke-tests it by constructing and evaluating the backend, so you
+get a real build + evaluation check without installing anything. (If you *do*
+want to build locally without hand-installing compilers, use
+[nix](https://nixos.org): `nix-shell -p enzyme llvmPackages.flang
+llvmPackages.llvm llvmPackages.clang --run 'bash build_all.sh'` — see
+`build_wheels_linux.yml` for the env setup.)
+
+### Both paths — run the structural + lint suite
+
+```bash
+PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
+```
+
+The structural tests enforce that every PES/DMS is paired with a coordinate
+system in its own molecule package, that every `CoordinateSystem` implements
+`to_cartesian`, and that all `coords`/`pes`/`dms` packages import cleanly. For
+numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
+
+### Useful tips
+
+- **Units are non-negotiable**: Å for stretches, radians for angles, **cm⁻¹**
+  for PES output, **Debye** for DMS output. Convert internally, never at the
+  interface.
+- **Co-location rule (CI-enforced)**: a surface's `_coord_system_type` must be a
+  coordinate system exported by the *same* molecule's `coords/` package.
+- **Naming**: lowercase molecule directories; surfaces named after the author
+  (`tyuterev`, `harris`, `polyansky`); the Fortran backend class adds a
+  `Fortran` suffix.
+- **Keep `__call__` pure JAX** (no value-dependent Python control flow, no NumPy)
+  so `jit`/`grad`/`vmap` work through it.
+- **If both backends exist**, add a `tests/<mol>_fortran_vs_python.py` check that
+  the Fortran and pure-JAX surfaces agree (energy and gradient) at sample
+  geometries.
+- **Add a regression test** with any bug fix, and a runnable `examples/` script
+  for a new surface where it helps.
+
 ## CI checks
 
-The structural tests run on every push and pull request
-(`.github/workflows/test.yml`):
+The structural and lint tests run on every push and pull request
+(`.github/workflows/test.yml`): `keo_pes_binding.py`, `keo_dms_binding.py`, and
+`test_fortran_lint.py` — the same ones you run locally above. A PR that adds a
+PES or DMS without the matching `coords/` package (or with a `_coord_system_type`
+that lives in another molecule), or a Fortran source that fails the lint, will
+fail these and cannot be merged.
 
-- **`tests/keo_pes_binding.py`** — structural checks for PES: every molecule with
-  a `pes/` package has a `coords/` package; every exported `CoordinateSystem`
-  implements `to_cartesian`; each PES's `_coord_system_type` is exported by that
-  molecule's own `coords/`.
-- **`tests/keo_dms_binding.py`** — the same structural checks for DMS.
-
-A PR that adds a PES or DMS without the matching `coords/` package (or with a
-`_coord_system_type` that lives in another molecule) will fail these and cannot
-be merged. Run them locally before opening a PR:
-
-```bash
-PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py -v
-```
-
-There is also a broader numerical suite, **`tests/test_sanity.py`** (finite
-energy, gradient shapes, JAX transforms). It is not yet wired into CI — run it
-locally when changing surface numerics:
-
-```bash
-PYTHONPATH=src pytest tests/test_sanity.py -v
-```
+The wheel workflows (`build_wheels_{linux,macos}.yml`) compile the Fortran PESs
+with the full LLVM/flang/Enzyme toolchain and smoke-test the resulting libraries
+by constructing and evaluating each Fortran backend.
 
 ---
 
@@ -397,7 +516,7 @@ This is the same for every contribution above.
    if helpful.
 3. Run the checks locally:
    ```bash
-   PYTHONPATH=src pytest tests/test_sanity.py tests/keo_pes_binding.py tests/keo_dms_binding.py -v
+   PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
    ```
 4. Commit and push your branch, then open a pull request targeting `main`.
    Describe what you added and reference any related issue.
@@ -407,4 +526,3 @@ This is the same for every contribution above.
 Version tags (`v0.1.0`, `v0.2.0`, …) are created by the maintainers after
 merging one or more features. Tagging triggers the wheel build and publish
 workflows automatically.
-```

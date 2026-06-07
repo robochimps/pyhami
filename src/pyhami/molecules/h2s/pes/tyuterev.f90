@@ -1,7 +1,23 @@
+! tyuterev_clean.f90 — Enzyme-clean, unified-ABI H2S Tyuterev (2013) PES.
+!
+! Derived from tyuterev.f90 (kept alongside for comparison). The numeric
+! kernel is byte-for-byte the original; only two things changed:
+!   1. the entry point is wrapped in the standard array ABI poten(x, f);
+!   2. the single commented-out debug `write` was removed.
+!
+! Unified ABI:  subroutine poten(x, f)
+!   x(1)=r12 [Å], x(2)=r32 [Å], x(3)=theta [rad];  f = energy [cm^-1]
+subroutine poten(x, f)
+   implicit none
+   double precision, intent(in)  :: x(3)
+   double precision, intent(out) :: f
+   call poten_tyuterev(f, x(1), x(2), x(3))
+end subroutine poten
+
 !
 ! Defining potential energy function 
 !
-subroutine poten(f,r12,r32,theta)
+subroutine poten_tyuterev(f,r12,r32,theta)
    !
    implicit none
    !
@@ -121,7 +137,6 @@ subroutine poten(f,r12,r32,theta)
    !
    alpha = theta
    !
-   !write(6,"('r12,r32,alpha = ',3f20.8)") r12,r32,alpha
    !
    re12    = 1.3359007d0  ! Ang
    alphae  = 92.265883d0*3.1415926535897932385d0/180.d0  ! rad
@@ -331,4 +346,4 @@ endif
     !if (v0+v1+v2>50000.0) f = v0+v1+v2+vhh
 
 
-end subroutine poten
+end subroutine poten_tyuterev
