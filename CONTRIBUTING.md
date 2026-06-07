@@ -402,56 +402,91 @@ the wrapped system.
 
 **You do not need LLVM / flang / Enzyme to contribute.** Almost everything is
 checkable with just Python + JAX, and the actual Fortran compilation is done for
-you by CI.
-
-Install the package and the test tools:
+you by CI. Both paths below start from a pytest install:
 
 ```bash
-SKIP_FORTRAN_BUILD=1 pip install -e .   # numpy, jax, joblib, huggingface_hub
 pip install pytest
 ```
 
-`SKIP_FORTRAN_BUILD=1` skips compiling the **Fortran** libraries (the only part
-that needs LLVM/flang/Enzyme).  Your own Python PES/DMS is just Python — it is
-installed and importable normally, so you can build and test it. (Without the
-flag, a source install tries to run `build_all.sh` and fails when the toolchain
-is absent.)  Only drop the flag if you have the toolchain and want the Fortran
-backends compiled too.
+### If you are contributing a Python (pure-JAX) PES / DMS / coordinate system / transformation
 
-Then run the checks (none of these need the Fortran toolchain):
+Install the package **without** the Fortran build, then exercise your surface
+directly — that *is* your check that it works:
+
+```bash
+SKIP_FORTRAN_BUILD=1 pip install -e .    # numpy, jax, joblib, huggingface_hub
+```
+
+`SKIP_FORTRAN_BUILD=1` skips compiling the Fortran libraries (the only part that
+needs LLVM/flang/Enzyme). Your Python surface is just Python — installed and
+importable normally. Without the flag a source install tries to run
+`build_all.sh` and fails when the toolchain is absent.
+
+Then verify it imports, evaluates, and differentiates:
+
+```bash
+python -c "
+import jax, jax.numpy as jnp
+from pyhami.masses import molecular_masses, Atom
+from pyhami.molecules.<mol>.coords import <Coords>
+from pyhami.molecules.<mol>.pes import <YourPES>
+pes = <YourPES>(<Coords>(molecular_masses([...])))
+q = jnp.array([...])
+print('E   =', float(pes(q)))            # finite, in cm^-1
+print('grad=', jax.grad(pes)(q).shape)   # jax.grad / jax.hessian / jax.vmap all work
+"
+```
+
+### If you are contributing a Fortran PES
+
+You almost certainly don't have LLVM/flang/Enzyme locally, and you don't need
+them. Static-check your source with the lint (no compiler required) before
+pushing:
+
+```bash
+PYTHONPATH=src pytest tests/test_fortran_lint.py -v
+```
+
+It verifies each `molecules/*/pes/*.{f,f90}` exposes the unified ABI
+`subroutine poten(x, f)`, flags Enzyme-hostile constructs on the active path
+(I/O, `trim()`/`select case(trim(...))`, `stop`), and warns about
+single-precision float literals — the most common reasons a Fortran build fails.
+Then push the PR: CI compiles your surface on Linux x86_64 with the full
+toolchain and smoke-tests it by constructing and evaluating the backend, so you
+get a real build + evaluation check without installing anything. (If you *do*
+want to build locally without hand-installing compilers, use
+[nix](https://nixos.org): `nix-shell -p enzyme llvmPackages.flang
+llvmPackages.llvm llvmPackages.clang --run 'bash build_all.sh'` — see
+`build_wheels_linux.yml` for the env setup.)
+
+### Both paths — run the structural + lint suite
 
 ```bash
 PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
 ```
 
-1. **Structural tests** (`tests/keo_pes_binding.py`, `tests/keo_dms_binding.py`)
-   — every PES/DMS is paired with a coordinate system in its own molecule
-   package, every `CoordinateSystem` implements `to_cartesian`, and all
-   `coords`/`pes`/`dms` packages import cleanly.
-2. **Fortran static lint** (`tests/test_fortran_lint.py`) — without compiling, it
-   checks each `molecules/*/pes/*.{f,f90}` for the unified ABI
-   `subroutine poten(x, f)`, flags Enzyme-hostile constructs on the active path
-   (I/O, `trim()`/`select case(trim(...))`, `stop`), and warns about
-   single-precision float literals — catching the most common Fortran mistakes
-   before you ever build.
+The structural tests enforce that every PES/DMS is paired with a coordinate
+system in its own molecule package, that every `CoordinateSystem` implements
+`to_cartesian`, and that all `coords`/`pes`/`dms` packages import cleanly. For
+numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
 
-For numerical changes to a pure-JAX surface, also run the broader sanity suite
-(`PYTHONPATH=src pytest tests/test_sanity.py -v`).
+### Useful tips
 
-**Building the Fortran locally is optional.** If you *want* to compile it without
-installing a toolchain by hand, use [nix](https://nixos.org), which fetches the
-exact compilers from the binary cache:
-
-```bash
-nix-shell -p enzyme llvmPackages.flang llvmPackages.llvm llvmPackages.clang \
-  --run 'bash build_all.sh'      # see build_wheels_linux.yml for env setup
-```
-
-Otherwise, just push the PR. For PRs that touch Fortran or build files, CI
-compiles your surface on Linux x86_64 with the full LLVM/flang/Enzyme toolchain
-and smoke-tests it by constructing and evaluating each Fortran backend — so a
-contributor without the toolchain still gets a real build + evaluation check on
-the PR. (macOS arm64 wheels are additionally built on release.)
+- **Units are non-negotiable**: Å for stretches, radians for angles, **cm⁻¹**
+  for PES output, **Debye** for DMS output. Convert internally, never at the
+  interface.
+- **Co-location rule (CI-enforced)**: a surface's `_coord_system_type` must be a
+  coordinate system exported by the *same* molecule's `coords/` package.
+- **Naming**: lowercase molecule directories; surfaces named after the author
+  (`tyuterev`, `harris`, `polyansky`); the Fortran backend class adds a
+  `Fortran` suffix.
+- **Keep `__call__` pure JAX** (no value-dependent Python control flow, no NumPy)
+  so `jit`/`grad`/`vmap` work through it.
+- **If both backends exist**, add a `tests/<mol>_fortran_vs_python.py` check that
+  the Fortran and pure-JAX surfaces agree (energy and gradient) at sample
+  geometries.
+- **Add a regression test** with any bug fix, and a runnable `examples/` script
+  for a new surface where it helps.
 
 ## CI checks
 
@@ -491,4 +526,3 @@ This is the same for every contribution above.
 Version tags (`v0.1.0`, `v0.2.0`, …) are created by the maintainers after
 merging one or more features. Tagging triggers the wheel build and publish
 workflows automatically.
-```
