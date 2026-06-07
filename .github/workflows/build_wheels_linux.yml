@@ -17,6 +17,19 @@ on:
   push:
     tags:
       - "v*"          # trigger on version tags, e.g. v0.1.0
+  # Compile + smoke-test the Fortran PESs on PRs that touch them, so a
+  # contributor without LLVM/flang/Enzyme still gets a full build check.
+  # Path-filtered so pure-Python PRs skip this heavy job (test.yml covers them).
+  # The publish job is gated on a tag push, so it never runs on a PR.
+  pull_request:
+    paths:
+      - "src/pyhami/**/pes/**"
+      - "bridge/**"
+      - "build_all.sh"
+      - "build_one.sh"
+      - "setup.py"
+      - "pyproject.toml"
+      - ".github/workflows/build_wheels_linux.yml"
   workflow_dispatch:  # allow manual runs from the GitHub Actions UI
 
 jobs:
@@ -43,13 +56,20 @@ jobs:
       - name: Install Python build tools
         run: pip install build jaxlib jax
 
-      # Compile Fortran libraries via nix-shell
-      # enzyme, LLVM tools, and Flang are injected by nix.
-      # SKIP_FFI=1: XLA FFI Part B requires jaxlib headers that are not easily
-      # accessible from inside the nix environment; add python3Packages.jaxlib
-      # to the nix-shell inputs below to enable it.
-      - name: Compile Fortran (H2S, HCN, NH3) via nix-shell
+      # Compile Fortran libraries via nix-shell.
+      # enzyme, LLVM tools, and Flang are injected by nix.  The XLA FFI headers
+      # needed for Part B (libpes_ffi_*) come from the pip-installed jaxlib on
+      # the host: we resolve JAX_INCLUDE here and export it into the nix-shell,
+      # since the nix python3 cannot import the pip jaxlib.
+      - name: Compile Fortran PESs (auto-discovered) via nix-shell
         run: |
+          # XLA FFI headers from the host's pip jaxlib (nix python3 lacks it).
+          JAX_INCLUDE=$(python3 -c "import jaxlib, pathlib; print(pathlib.Path(jaxlib.__file__).parent / 'include')")
+          echo "Host JAX_INCLUDE = $JAX_INCLUDE"
+          test -f "$JAX_INCLUDE/xla/ffi/api/ffi.h" \
+            || { echo "ERROR: ffi.h not found under $JAX_INCLUDE"; exit 1; }
+          export JAX_INCLUDE
+
           nix-shell \
             -p enzyme llvmPackages.flang llvmPackages.llvm llvmPackages.clang \
             --run '
@@ -88,12 +108,27 @@ jobs:
               export ENZYME_SO FORTRAN_RT
               export LLVM_BIN=/tmp/llvm-bin
               export FLANG_BIN
-              export SKIP_FFI=1
+              # JAX_INCLUDE is inherited from the host env (exported above), so
+              # build_all.sh builds Part B (libpes_ffi_*) too — no SKIP_FFI.
 
-              bash build_all.sh h2s
-              bash build_all.sh hcn
-              bash build_all.sh nh3
+              # All molecules are auto-discovered by build_all.sh — no need to
+              # list them here; adding a new PES requires no workflow edits.
+              bash build_all.sh
             '
+
+      - name: Verify FFI (Part B) libraries were built
+        run: |
+          cd src/pyhami/build
+          echo "=== built libraries ==="; ls -lh
+          miss=0
+          for a in libpes_*.so; do
+            case "$a" in libpes_ffi_*) continue ;; esac   # skip Part B libs
+            mol=${a#libpes_}; mol=${mol%.so}
+            if [ ! -f "libpes_ffi_${mol}.so" ]; then
+              echo "MISSING Part B library: libpes_ffi_${mol}.so"; miss=1
+            fi
+          done
+          [ "$miss" -eq 0 ] || { echo "Part B (XLA FFI) libraries missing — build incomplete."; exit 1; }
 
       - name: Build wheel (package pre-compiled artifacts)
         run: SKIP_FORTRAN_BUILD=1 python -m build --wheel --outdir wheelhouse
@@ -144,12 +179,35 @@ jobs:
           source test_env/bin/activate
           pip install wheelhouse/*.whl
 
-      - name: Basic import checks
+      # Construct each Fortran backend (this loads its libpes_ffi_<mol> via the
+      # XLA FFI) and evaluate it — verifies Part B is present and works.
+      - name: Smoke-test Fortran backends (FFI libraries load + evaluate)
         run: |
           source test_env/bin/activate
-          python -c "from pyhami.molecules.hcn.pes import HarrisFortran; print('HCN ok')"
-          python -c "from pyhami.molecules.h2s.pes import Tyuterev;      print('H2S ok')"
-          python -c "from pyhami.molecules.nh3.pes import Polyansky;     print('NH3 ok')"
+          python -c "
+          import jax.numpy as jnp
+          from pyhami.masses import molecular_masses, Atom
+          from pyhami.molecules.h2s.coords import XYZCoords
+          from pyhami.molecules.h2s.pes import TyuterevFortran
+          pes = TyuterevFortran(XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H])))
+          print('H2S Fortran:', float(pes(jnp.array([1.336, 1.336, 1.61]))))
+          "
+          python -c "
+          import jax.numpy as jnp
+          from pyhami.masses import molecular_masses, Atom
+          from pyhami.molecules.hcn.coords import JacobiCoords
+          from pyhami.molecules.hcn.pes import HarrisFortran
+          pes = HarrisFortran(JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N])))
+          print('HCN Fortran:', float(pes(jnp.array([1.153, 1.69, 0.0]))))
+          "
+          python -c "
+          import jax.numpy as jnp
+          from pyhami.masses import molecular_masses, Atom
+          from pyhami.molecules.nh3.coords import X3YCoords
+          from pyhami.molecules.nh3.pes import PolyanskiFortran
+          pes = PolyanskiFortran(X3YCoords(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])))
+          print('NH3 Fortran:', float(pes(jnp.array([1.012, 1.012, 1.012, 0.0, 0.0, 0.0]))))
+          "
 
   # Job 3: Publish to TestPyPI
   # Runs only on version tags (v*). Uses OIDC trusted publishing — no API
@@ -158,7 +216,9 @@ jobs:
     name: Publish to TestPyPI
     needs: test
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publish only on an actual version-tag push (a new release), never on a
+    # manual workflow_dispatch run — even one launched from a tag.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
 
     environment:
       name: testpypi

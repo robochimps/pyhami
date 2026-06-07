@@ -88,7 +88,9 @@ jobs:
     name: Publish to TestPyPI
     needs: test
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publish only on an actual version-tag push (a new release), never on a
+    # manual workflow_dispatch run — even one launched from a tag.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
 
     environment:
       name: testpypi

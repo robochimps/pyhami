@@ -30,6 +30,6 @@ jobs:
         run: |
           pip install jax jaxlib numpy joblib huggingface_hub pytest
 
-      - name: Run sanity tests
+      - name: Run structural + lint tests
         run: |
-          PYTHONPATH=src pytest tests/keo_pes_binding.py -v --tb=short
+          PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v --tb=short
