@@ -45,7 +45,7 @@ from numpy.polynomial.hermite import hermgauss
 from scipy import optimize
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.nh3.coords_x3y import X3YCoords
+from pyhami.molecules.nh3.coords import X3YCoords
 from pyhami.core.keo import KEO
 from pyhami.molecules.nh3.pes import Polyansky, PolyanskiFortran
 

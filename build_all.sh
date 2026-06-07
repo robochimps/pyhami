@@ -7,6 +7,11 @@
 #   bash build_all.sh          # build everything
 #   bash build_all.sh h2s      # build one molecule
 #
+# Every molecule is built from a committed, Enzyme-clean source exposing the
+# unified ABI `subroutine poten(x, f)` (x in Å/rad, f in cm^-1), via the single
+# generic bridge pair bridge/enzyme_bridge.c + bridge/ffi_bridge.cpp.  There is
+# no per-molecule bridge code and no build-time source munging.
+#
 # ── Tool paths ────────────────────────────────────────────────────────────────
 # This script loads build_config.local.sh if it exists.  That file is
 # gitignored and should export the four variables below for your machine:
@@ -30,23 +35,21 @@
 #
 # ── Output ────────────────────────────────────────────────────────────────────
 # Compiled libraries land in src/pyhami/build/ so they are bundled into the
-# wheel by setuptools package-data.  This directory is gitignored.
+# wheel by setuptools package-data.  This directory is gitignored.  For each
+# molecule <mol> two libraries are produced, with uniform names:
 #
-#   H2S : src/pyhami/build/libpes.{dylib,so}
-#          src/pyhami/build/libpes_ffi.{dylib,so}
-#   HCN : src/pyhami/build/libpes_hcn.{dylib,so}
-#          src/pyhami/build/libpes_ffi_hcn.{dylib,so}
-#   NH3 : src/pyhami/build/libpes_nh3.{dylib,so}
-#          src/pyhami/build/libpes_ffi_nh3.{dylib,so}
+#   src/pyhami/build/libpes_<mol>.{dylib,so}        (Part A: PES + Enzyme grad)
+#   src/pyhami/build/libpes_ffi_<mol>.{dylib,so}    (Part B: XLA FFI bridge)
 #
 # ── Optional env vars ─────────────────────────────────────────────────────────
-#   SKIP_FFI=1   — build libpes_* only; skip XLA FFI bridges (Part B)
+#   SKIP_FFI=1   — build libpes_<mol> only; skip XLA FFI bridges (Part B)
 #
 # ── Targets ──────────────────────────────────────────────────────────────────
-#   bash build_all.sh [h2s|hcn|nh3|all]   (default: all)
+#   bash build_all.sh [all | <mol>]   (default: all)
 #
-# Note: iResNet coordinate transformation is no longer compiled locally.
-# It is loaded from HuggingFace at runtime by H2SIResNetTransformation().
+# Molecules are auto-discovered: any molecules/<mol>/pes/*.{f,f90} source
+# exposing `subroutine poten(x, f)` is built.  No per-molecule edits to this
+# script are needed to add a surface.
 
 set -euo pipefail
 
@@ -84,78 +87,87 @@ CLANGXX="${LLVM_BIN:+${LLVM_BIN}/}clang++"
 LIBEXT="dylib"; case "$(uname)" in Linux*) LIBEXT="so" ;; esac
 
 # ── Locate jaxlib XLA FFI headers ────────────────────────────────────────────
-JAX_INCLUDE=$(python3 -c \
+# Honour a pre-set JAX_INCLUDE (e.g. exported by CI) so the headers can come
+# from a jaxlib that this shell's python3 cannot import — needed when the build
+# runs inside an environment (nix-shell, container) whose python3 differs from
+# the one that pip-installed jaxlib.  Falls back to auto-detection otherwise.
+JAX_INCLUDE="${JAX_INCLUDE:-$(python3 -c \
     "import jaxlib, pathlib; \
-     print(pathlib.Path(jaxlib.__file__).parent / 'include')" 2>/dev/null || echo "")
+     print(pathlib.Path(jaxlib.__file__).parent / 'include')" 2>/dev/null || echo "")}"
 
 # ════════════════════════════════════════════════════════════════════════════
-#  build_molecule <label> <fortran_src> <extra_flang_flags>
-#                 <c_bridge> <cpp_ffi> <libpes_name> <libpes_ffi_name>
+#  build_pes <molecule>
 #
-#  All source paths are absolute.
+#  Generic, data-free builder — identical for every molecule.  Given a molecule
+#  directory name it:
+#    • discovers the Fortran source(s) at molecules/<mol>/pes/*.{f,f90}
+#      (fixed-form .f and free-form .f90 are auto-detected by extension);
+#    • compiles them, links the generic Enzyme bridge (bridge/enzyme_bridge.c),
+#      runs the Enzyme AD pass, then links the generic XLA FFI bridge
+#      (bridge/ffi_bridge.cpp);
+#    • produces libpes_<mol>.{so,dylib} and libpes_ffi_<mol>.{so,dylib}.
+#
+#  Every surface exposes the unified ABI `subroutine poten(x, f)` and ships as a
+#  single self-contained source (concatenate any module dependencies into it —
+#  see nh3/pes/polyansky.f90).
 # ════════════════════════════════════════════════════════════════════════════
 
-build_molecule() {
-    local LABEL="$1"
-    local FORTRAN_SRC="$2"
-    local FLANG_EXTRA="$3"
-    local C_BRIDGE="$4"
-    local CPP_FFI="$5"
-    local LIB_PES="$6"
-    local LIB_FFI="$7"
+build_pes() {
+    local MOL="$1"
+    local LABEL; LABEL=$(echo "$MOL" | tr '[:lower:]' '[:upper:]')
+    local LIB_PES="libpes_${MOL}"
+    local LIB_FFI="libpes_ffi_${MOL}"
+    local PES_DIR="${SRC_DIR}/${MOL}/pes"
+
+    # Discover Fortran sources (.f = fixed-form, .f90 = free-form; order preserved).
+    local SOURCES=() s
+    for s in "${PES_DIR}"/*.f "${PES_DIR}"/*.f90; do
+        [[ -e "$s" ]] && SOURCES+=("$s")
+    done
+    [[ ${#SOURCES[@]} -gt 0 ]] || { echo "ERROR: no *.{f,f90} source in ${PES_DIR}"; exit 1; }
 
     echo ""
     echo "════════════════════════════════════════════════════════════════"
     echo "  pyhami build — ${LABEL}"
-    echo "  Fortran src : ${FORTRAN_SRC}"
-    echo "  LLVM bin    : ${LLVM_BIN:-<from PATH>}"
+    echo "  Sources     : ${SOURCES[*]}"
     echo "  Enzyme      : ${ENZYME_SO}"
-    echo "  Fortran RT  : ${FORTRAN_RT}"
     echo "════════════════════════════════════════════════════════════════"
 
     for tool in "$FLANG" "$OPT" "$LLVM_LINK" "$CLANG"; do
         command -v "$tool" > /dev/null 2>&1 || { echo "ERROR: $tool not found"; exit 1; }
     done
-    [[ -f "$ENZYME_SO"   ]] || { echo "ERROR: Enzyme plugin not found: $ENZYME_SO";    exit 1; }
-    [[ -n "$FORTRAN_RT" && ! -f "$FORTRAN_RT" ]] && \
-        { echo "ERROR: Fortran runtime not found: $FORTRAN_RT"; exit 1; }
-    [[ -z "$FORTRAN_RT" ]] && echo "  Note: FORTRAN_RT not set — linking without Fortran runtime (safe if no runtime symbols used)"
-    [[ -f "$FORTRAN_SRC" ]] || { echo "ERROR: Fortran source not found: $FORTRAN_SRC"; exit 1; }
+    [[ -f "$ENZYME_SO" ]] || { echo "ERROR: Enzyme plugin not found: $ENZYME_SO"; exit 1; }
+    [[ -n "$FORTRAN_RT" && ! -f "$FORTRAN_RT" ]] && { echo "ERROR: Fortran runtime not found: $FORTRAN_RT"; exit 1; }
+    [[ -z "$FORTRAN_RT" ]] && echo "  Note: FORTRAN_RT not set — linking without Fortran runtime"
 
     mkdir -p "$BUILD_DIR"
-
-    local TAG; TAG=$(echo "$LABEL" | tr '[:upper:]' '[:lower:]')
     local IR_FLAGS="-O1 -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -emit-llvm -c"
+    local MOD_FLAGS="-module-dir ${BUILD_DIR} -I${BUILD_DIR}"   # harmless when no modules
 
     # ── Part A: Fortran PES + Enzyme gradient ─────────────────────────────
     echo ""
     echo "── Part A: ${LIB_PES}.${LIBEXT} ────────────────────────────────"
 
-    echo "[1/5] Compiling Fortran PES..."
-    # shellcheck disable=SC2086
-    "$FLANG" $IR_FLAGS $FLANG_EXTRA \
-        "${FORTRAN_SRC}" \
-        -o "${BUILD_DIR}/pes_${TAG}.bc"
+    local BCS=() idx=0
+    for s in "${SOURCES[@]}"; do
+        idx=$((idx + 1))
+        echo "[A${idx}] Compiling $(basename "$s")"
+        # shellcheck disable=SC2086
+        "$FLANG" $IR_FLAGS $MOD_FLAGS "$s" -o "${BUILD_DIR}/${MOL}_src${idx}.bc"
+        BCS+=("${BUILD_DIR}/${MOL}_src${idx}.bc")
+    done
 
-    echo "[2/5] Compiling C Enzyme bridge..."
-    "$CLANG" $IR_FLAGS \
-        "${C_BRIDGE}" \
-        -o "${BUILD_DIR}/bridge_${TAG}.bc"
+    echo "[A$((idx + 1))] Compiling generic C Enzyme bridge..."
+    "$CLANG" $IR_FLAGS "${BRIDGE_DIR}/enzyme_bridge.c" -o "${BUILD_DIR}/${MOL}_bridge.bc"
 
-    echo "[3/5] Linking IR modules..."
-    "$LLVM_LINK" \
-        "${BUILD_DIR}/pes_${TAG}.bc" \
-        "${BUILD_DIR}/bridge_${TAG}.bc" \
-        -o "${BUILD_DIR}/combined_${TAG}.bc"
+    echo "[link] Linking IR modules..."
+    "$LLVM_LINK" "${BCS[@]}" "${BUILD_DIR}/${MOL}_bridge.bc" -o "${BUILD_DIR}/combined_${MOL}.bc"
 
-    echo "[4/5] Running Enzyme differentiation pass..."
-    "$OPT" \
-        --load-pass-plugin="$ENZYME_SO" \
-        -passes=enzyme \
-        "${BUILD_DIR}/combined_${TAG}.bc" \
-        -o "${BUILD_DIR}/combined_${TAG}_enzyme.bc"
+    echo "[enzyme] Running Enzyme differentiation pass..."
+    "$OPT" --load-pass-plugin="$ENZYME_SO" -passes=enzyme \
+        "${BUILD_DIR}/combined_${MOL}.bc" -o "${BUILD_DIR}/combined_${MOL}_enzyme.bc"
 
-    echo "[5/5] Compiling to shared library..."
+    echo "[lib] Compiling to shared library..."
     local SDK; SDK=$(xcrun --show-sdk-path 2>/dev/null || echo "")
     local INSTALL_NAME_FLAG="" DEAD_STRIP_FLAG=""
     if [[ "$(uname)" == "Darwin" ]]; then
@@ -164,340 +176,52 @@ build_molecule() {
     else
         DEAD_STRIP_FLAG="-Wl,--as-needed"
     fi
-    "$CLANG" \
-        -O2 -shared -fPIC \
-        $DEAD_STRIP_FLAG \
-        $INSTALL_NAME_FLAG \
+    "$CLANG" -O2 -shared -fPIC $DEAD_STRIP_FLAG $INSTALL_NAME_FLAG \
         ${SDK:+-isysroot "$SDK"} \
-        "${BUILD_DIR}/combined_${TAG}_enzyme.bc" \
+        "${BUILD_DIR}/combined_${MOL}_enzyme.bc" \
         ${FORTRAN_RT:+"$FORTRAN_RT"} \
         -o "${BUILD_DIR}/${LIB_PES}.${LIBEXT}"
-
-    echo ""
     echo "✓  Part A done: ${BUILD_DIR}/${LIB_PES}.${LIBEXT}"
 
     # ── Part B: XLA FFI bridge ────────────────────────────────────────────
     if [[ "${SKIP_FFI:-0}" == "1" ]]; then
-        echo "   SKIP_FFI=1 — skipping Part B"
-        return
+        echo "   SKIP_FFI=1 — skipping Part B"; return
     fi
-
     echo ""
     echo "── Part B: ${LIB_FFI}.${LIBEXT} (XLA FFI bridge) ───────────────"
-
     if [[ -z "$JAX_INCLUDE" || ! -f "${JAX_INCLUDE}/xla/ffi/api/ffi.h" ]]; then
         echo "WARNING: jaxlib XLA FFI headers not found at ${JAX_INCLUDE}/xla/ffi/api/ffi.h"
         echo "         Install jaxlib >= 0.4.24 or set JAX_INCLUDE manually."
-        echo "         Skipping Part B for ${LABEL}."
-        return
+        echo "         Skipping Part B for ${LABEL}."; return
     fi
-
-    echo "  JAX include : ${JAX_INCLUDE}"
-
     local RPATH_FLAG
-    if [[ "$(uname)" == "Darwin" ]]; then
-        RPATH_FLAG="-Wl,-rpath,@loader_path"
-    else
-        RPATH_FLAG="-Wl,-rpath,\$ORIGIN"
-    fi
-
+    if [[ "$(uname)" == "Darwin" ]]; then RPATH_FLAG="-Wl,-rpath,@loader_path"; else RPATH_FLAG="-Wl,-rpath,\$ORIGIN"; fi
     local SDK2; SDK2=$(xcrun --show-sdk-path 2>/dev/null || echo "")
-    "$CLANGXX" \
-        -O2 -shared -fPIC -std=c++17 \
-        -I"${JAX_INCLUDE}" \
-        ${SDK2:+-isysroot "$SDK2"} \
-        "${CPP_FFI}" \
-        -L"${BUILD_DIR}" -l"${LIB_PES#lib}" \
-        $RPATH_FLAG \
-        -o "${BUILD_DIR}/${LIB_FFI}.${LIBEXT}"
-
-    echo ""
-    echo "✓  Part B done: ${BUILD_DIR}/${LIB_FFI}.${LIBEXT}"
-}
-
-# ════════════════════════════════════════════════════════════════════════════
-#  Molecule build functions
-# ════════════════════════════════════════════════════════════════════════════
-
-build_h2s() {
-    build_molecule \
-        "H2S" \
-        "${SRC_DIR}/h2s/pes/tyuterev.f90" \
-        "" \
-        "${BRIDGE_DIR}/enzyme_bridge.c" \
+    "$CLANGXX" -O2 -shared -fPIC -std=c++17 \
+        -I"${JAX_INCLUDE}" ${SDK2:+-isysroot "$SDK2"} \
         "${BRIDGE_DIR}/ffi_bridge.cpp" \
-        "libpes" \
-        "libpes_ffi"
-}
-
-build_hcn() {
-    local HCN_ORIG="${SRC_DIR}/hcn/pes/VQZANO+.f90"
-    mkdir -p "$BUILD_DIR"
-    local HCN_CLEAN="${BUILD_DIR}/vqzano_sub.f90"
-
-    awk '/^[[:space:]]*subroutine[[:space:]]/,0 { print }' "${HCN_ORIG}" \
-        | sed 's/^[[:space:]]*write([^)]*)[[:space:]].*$/! &/' \
-        | sed 's/^[[:space:]]*WRITE([^)]*)[[:space:]].*$/! &/' \
-        > "${HCN_CLEAN}"
-    echo "  HCN: stripped main program + commented I/O → ${HCN_CLEAN}"
-
-    python3 - "${HCN_CLEAN}" << 'PYEOF'
-import re, sys
-
-def fix_line(line):
-    if re.match(r'^[Cc*]', line) or re.match(r'^\s*!', line):
-        return line
-    parts = line.split('!', 1)
-    code = parts[0]
-    comment = ('!' + parts[1]) if len(parts) > 1 else ''
-    code = re.sub(r'(\d+\.?\d*|\.\d+)[Ee]([+-]?\d+)', r'\1D\2', code)
-    code = re.sub(r'(\d+\.\d+|\.\d+)(?![DEde\d])', r'\1D0', code)
-    return code + comment
-
-fn = sys.argv[1]
-with open(fn) as f:
-    lines = f.readlines()
-with open(fn, 'w') as f:
-    for line in lines:
-        f.write(fix_line(line))
-print("  HCN: promoted float literals to D-notation in", fn)
-PYEOF
-
-    build_molecule \
-        "HCN" \
-        "${HCN_CLEAN}" \
-        "-ffixed-form" \
-        "${BRIDGE_DIR}/enzyme_bridge_hcn.c" \
-        "${BRIDGE_DIR}/ffi_bridge_hcn.cpp" \
-        "libpes_hcn" \
-        "libpes_ffi_hcn"
-}
-
-build_nh3() {
-    local LIB_PES="libpes_nh3"
-    local LIB_FFI="libpes_ffi_nh3"
-
-    echo ""
-    echo "════════════════════════════════════════════════════════════════"
-    echo "  pyhami build — NH3"
-    echo "  LLVM bin    : ${LLVM_BIN:-<from PATH>}"
-    echo "  Enzyme      : ${ENZYME_SO}"
-    echo "  Fortran RT  : ${FORTRAN_RT}"
-    echo "════════════════════════════════════════════════════════════════"
-
-    for tool in "$FLANG" "$OPT" "$LLVM_LINK" "$CLANG"; do
-        command -v "$tool" > /dev/null 2>&1 || { echo "ERROR: $tool not found"; exit 1; }
-    done
-    [[ -f "$ENZYME_SO"  ]] || { echo "ERROR: Enzyme plugin not found: $ENZYME_SO";    exit 1; }
-    [[ -n "$FORTRAN_RT" && ! -f "$FORTRAN_RT" ]] && \
-        { echo "ERROR: Fortran runtime not found: $FORTRAN_RT"; exit 1; }
-    [[ -z "$FORTRAN_RT" ]] && echo "  Note: FORTRAN_RT not set — linking without Fortran runtime"
-
-    mkdir -p "$BUILD_DIR"
-
-    local IR_FLAGS="-O1 -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -emit-llvm -c"
-    local MOD_FLAGS="-module-dir ${BUILD_DIR} -I${BUILD_DIR}"
-
-    echo ""
-    echo "── Part A: ${LIB_PES}.${LIBEXT} ────────────────────────────────"
-
-    echo "[1/6] Compiling accuracy stub..."
-    # shellcheck disable=SC2086
-    "$FLANG" $IR_FLAGS $MOD_FLAGS \
-        "${BRIDGE_DIR}/nh3_accuracy.f90" \
-        -o "${BUILD_DIR}/nh3_accuracy.bc"
-
-    echo "[2/6] Compiling moltype stub..."
-    # shellcheck disable=SC2086
-    "$FLANG" $IR_FLAGS $MOD_FLAGS \
-        "${BRIDGE_DIR}/nh3_moltype.f90" \
-        -o "${BUILD_DIR}/nh3_moltype.bc"
-
-    echo "[3/6] Cleaning and compiling NH3 PES (polyansky.f90)..."
-    local NH3_ORIG="${SRC_DIR}/nh3/pes/polyansky.f90"
-    local NH3_CLEAN="${BUILD_DIR}/polyansky_clean.f90"
-    [[ -f "$NH3_ORIG" ]] || { echo "ERROR: NH3 source not found: $NH3_ORIG"; exit 1; }
-
-    sed \
-        -e 's/^\([[:space:]]*\)\(write[[:space:]]*(out\)/\1! &/' \
-        -e 's/^\([[:space:]]*\)\(WRITE[[:space:]]*(out\)/\1! &/' \
-        -e 's/^\([[:space:]]*\)\(write[[:space:]]*(6\)/\1! &/' \
-        -e 's/^\([[:space:]]*\)\(print\)/\1! &/' \
-        -e 's/^\([[:space:]]*\)\(stop[[:space:]]\)/\1! &/' \
-        -e "s/^\([[:space:]]*\)\(stop '\)/\1! &/" \
-        "${NH3_ORIG}" > "${NH3_CLEAN}"
-
-    python3 - "${NH3_CLEAN}" << 'PYEOF'
-import re, sys
-
-fn = sys.argv[1]
-with open(fn) as f:
-    lines = f.readlines()
-
-def is_comment(line):
-    return bool(re.match(r'^[Cc*]', line) or re.match(r'^\s*!', line))
-
-def disable(line):
-    indent = line[:len(line) - len(line.lstrip())]
-    return indent + '! [enzyme-disabled] ' + line.lstrip()
-
-result        = []
-in_char_select = False
-select_depth   = 0
-in_trim_if     = False   # True while inside an if(...trim...)then block
-trim_if_depth  = 0
-
-for line in lines:
-    if is_comment(line):
-        result.append(line)
-        continue
-
-    # ── Already inside a trim()-bearing if block: disable until end if ───
-    if in_trim_if:
-        if re.search(r'\bif\b.+\bthen\b', line, re.IGNORECASE):
-            trim_if_depth += 1
-        elif re.search(r'\bend\s*if\b', line, re.IGNORECASE):
-            trim_if_depth -= 1
-            if trim_if_depth == 0:
-                in_trim_if = False
-        result.append(disable(line))
-        continue
-
-    # ── Already inside a select case(trim(...)) block ────────────────────
-    if in_char_select:
-        if re.search(r'\bselect\s+case\b', line, re.IGNORECASE):
-            select_depth += 1
-        elif re.search(r'\bend\s+select\b', line, re.IGNORECASE):
-            select_depth -= 1
-            if select_depth == 0:
-                in_char_select = False
-        result.append(disable(line))
-        continue
-
-    # ── Any remaining stop statement (inline or standalone) ─────────────────
-    # Catches inline stops like: if (dim/=3) stop 'message'
-    # BSD sed \b is unreliable on macOS, so this is handled here in Python.
-    if re.search(r'\bstop\b', line, re.IGNORECASE):
-        result.append(disable(line))
-        continue
-
-    # ── select case(trim(...)) — must come before generic trim handler ───────
-    # Otherwise the single-line trim handler below fires first, comments out
-    # only the opening line, and leaves all case/end select live.
-    if re.search(r'\bselect\s+case\s*\(\s*trim\s*\(', line, re.IGNORECASE):
-        in_char_select = True
-        select_depth   = 1
-        result.append(disable(line))
-        continue
-
-    # ── if (...trim...) then: disable entire block through end if ─────────
-    if (re.search(r'\btrim\s*\(', line, re.IGNORECASE)
-            and re.search(r'\bif\b', line, re.IGNORECASE)
-            and re.search(r'\bthen\b', line, re.IGNORECASE)):
-        in_trim_if    = True
-        trim_if_depth = 1
-        result.append(disable(line))
-        continue
-
-    # ── Single-line trim() use (no block) — disable just this line ───────
-    if re.search(r'\btrim\s*\(', line, re.IGNORECASE):
-        result.append(disable(line))
-        continue
-
-    result.append(line)
-
-with open(fn, 'w') as f:
-    f.writelines(result)
-print("  NH3: disabled trim() blocks and character select-case for Enzyme in", fn)
-PYEOF
-
-    # shellcheck disable=SC2086
-    "$FLANG" $IR_FLAGS $MOD_FLAGS \
-        "${NH3_CLEAN}" \
-        -o "${BUILD_DIR}/pes_nh3.bc"
-
-    echo "[4/6] Compiling NH3 wrapper..."
-    # shellcheck disable=SC2086
-    "$FLANG" $IR_FLAGS $MOD_FLAGS \
-        "${BRIDGE_DIR}/poten_nh3_wrapper.f90" \
-        -o "${BUILD_DIR}/wrapper_nh3.bc"
-
-    echo "[5/6] Compiling C Enzyme bridge..."
-    "$CLANG" $IR_FLAGS \
-        "${BRIDGE_DIR}/enzyme_bridge_nh3.c" \
-        -o "${BUILD_DIR}/bridge_nh3.bc"
-
-    echo "[6/6a] Linking IR modules..."
-    "$LLVM_LINK" \
-        "${BUILD_DIR}/nh3_accuracy.bc" \
-        "${BUILD_DIR}/nh3_moltype.bc" \
-        "${BUILD_DIR}/pes_nh3.bc" \
-        "${BUILD_DIR}/wrapper_nh3.bc" \
-        "${BUILD_DIR}/bridge_nh3.bc" \
-        -o "${BUILD_DIR}/combined_nh3.bc"
-
-    echo "[6/6b] Running Enzyme differentiation pass..."
-    "$OPT" \
-        --load-pass-plugin="$ENZYME_SO" \
-        -passes=enzyme \
-        "${BUILD_DIR}/combined_nh3.bc" \
-        -o "${BUILD_DIR}/combined_nh3_enzyme.bc"
-
-    echo "[6/6c] Compiling to shared library..."
-    local SDK; SDK=$(xcrun --show-sdk-path 2>/dev/null || echo "")
-    local INSTALL_NAME_FLAG="" DEAD_STRIP_FLAG=""
-    if [[ "$(uname)" == "Darwin" ]]; then
-        INSTALL_NAME_FLAG="-install_name @rpath/${LIB_PES}.${LIBEXT}"
-        DEAD_STRIP_FLAG="-Wl,-dead_strip_dylibs"
-    else
-        DEAD_STRIP_FLAG="-Wl,--as-needed"
-    fi
-    "$CLANG" \
-        -O2 -shared -fPIC \
-        $DEAD_STRIP_FLAG \
-        $INSTALL_NAME_FLAG \
-        ${SDK:+-isysroot "$SDK"} \
-        "${BUILD_DIR}/combined_nh3_enzyme.bc" \
-        "$FORTRAN_RT" \
-        -o "${BUILD_DIR}/${LIB_PES}.${LIBEXT}"
-
-    echo ""
-    echo "✓  Part A done: ${BUILD_DIR}/${LIB_PES}.${LIBEXT}"
-
-    if [[ "${SKIP_FFI:-0}" == "1" ]]; then
-        echo "   SKIP_FFI=1 — skipping Part B"
-        return
-    fi
-
-    echo ""
-    echo "── Part B: ${LIB_FFI}.${LIBEXT} (XLA FFI bridge) ───────────────"
-
-    if [[ -z "$JAX_INCLUDE" || ! -f "${JAX_INCLUDE}/xla/ffi/api/ffi.h" ]]; then
-        echo "WARNING: jaxlib XLA FFI headers not found. Skipping Part B for NH3."
-        return
-    fi
-
-    echo "  JAX include : ${JAX_INCLUDE}"
-
-    local RPATH_FLAG
-    if [[ "$(uname)" == "Darwin" ]]; then
-        RPATH_FLAG="-Wl,-rpath,@loader_path"
-    else
-        RPATH_FLAG="-Wl,-rpath,\$ORIGIN"
-    fi
-
-    local SDK2; SDK2=$(xcrun --show-sdk-path 2>/dev/null || echo "")
-    "$CLANGXX" \
-        -O2 -shared -fPIC -std=c++17 \
-        -I"${JAX_INCLUDE}" \
-        ${SDK2:+-isysroot "$SDK2"} \
-        "${BRIDGE_DIR}/ffi_bridge_nh3.cpp" \
         -L"${BUILD_DIR}" -l"${LIB_PES#lib}" \
         $RPATH_FLAG \
         -o "${BUILD_DIR}/${LIB_FFI}.${LIBEXT}"
-
-    echo ""
     echo "✓  Part B done: ${BUILD_DIR}/${LIB_FFI}.${LIBEXT}"
+}
+
+# ════════════════════════════════════════════════════════════════════════════
+#  Auto-discovery — any molecule with a Fortran source is buildable, with no
+#  per-molecule configuration.  A molecule qualifies when it has at least one
+#  molecules/<mol>/pes/*.{f,f90} source exposing `subroutine poten(x, f)`.
+# ════════════════════════════════════════════════════════════════════════════
+
+discover_molecules() {
+    local d mol s found
+    for d in "${SRC_DIR}"/*/; do
+        mol=$(basename "$d")
+        found=0
+        for s in "${d}pes/"*.f "${d}pes/"*.f90; do
+            [[ -e "$s" ]] && found=1
+        done
+        [[ $found -eq 1 ]] && printf '%s\n' "$mol"
+    done
 }
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -506,38 +230,23 @@ PYEOF
 
 TARGET="${1:-all}"
 
-case "$TARGET" in
-    h2s|H2S)   build_h2s ;;
-    hcn|HCN)   build_hcn ;;
-    nh3|NH3)   build_nh3 ;;
-    all)
-        build_h2s
-        build_hcn
-        build_nh3
-        ;;
-    *)
-        echo "Usage: bash build_all.sh [h2s|hcn|nh3|all]"
-        exit 1
-        ;;
-esac
+MOLS=()
+if [[ "$TARGET" == "all" ]]; then
+    while IFS= read -r m; do MOLS+=("$m"); done < <(discover_molecules)
+    [[ ${#MOLS[@]} -gt 0 ]] || { echo "ERROR: no Fortran PES sources (molecules/*/pes/*.{f,f90}) found."; exit 1; }
+    echo "Discovered Fortran PESs: ${MOLS[*]}"
+else
+    MOLS=("$(echo "$TARGET" | tr '[:upper:]' '[:lower:]')")
+fi
+
+for m in "${MOLS[@]}"; do
+    build_pes "$m"
+done
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
-echo "  Build complete — libraries in src/pyhami/build/"
-echo ""
-echo "  H2S  libpes               : ${BUILD_DIR}/libpes.${LIBEXT}"
-echo "  H2S  libpes_ffi           : ${BUILD_DIR}/libpes_ffi.${LIBEXT}"
-echo "  HCN  libpes_hcn           : ${BUILD_DIR}/libpes_hcn.${LIBEXT}"
-echo "  HCN  libpes_ffi_hcn       : ${BUILD_DIR}/libpes_ffi_hcn.${LIBEXT}"
-echo "  NH3  libpes_nh3           : ${BUILD_DIR}/libpes_nh3.${LIBEXT}"
-echo "  NH3  libpes_ffi_nh3       : ${BUILD_DIR}/libpes_ffi_nh3.${LIBEXT}"
-echo ""
-echo "  Python interfaces:"
-echo "    from pyhami.molecules.h2s.pes import TyuterevFortran"
-echo "    from pyhami.molecules.hcn.pes import HarrisFortran"
-echo "    from pyhami.molecules.nh3.pes import PolyanskiFortran"
-echo ""
-echo "  iResNet coordinate transformation loads from HuggingFace at runtime:"
-echo "    from pyhami.molecules.h2s.coords import H2SIResNetTransformation"
-echo "    transf = H2SIResNetTransformation()   # downloads on first use, cached thereafter"
+echo "  Build complete — libraries in ${BUILD_DIR}/"
+for m in "${MOLS[@]}"; do
+    echo "    ${m}:  libpes_${m}.${LIBEXT}   libpes_ffi_${m}.${LIBEXT}"
+done
 echo "════════════════════════════════════════════════════════════════"

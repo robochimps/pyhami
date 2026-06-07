@@ -1,35 +1,36 @@
 /*
- * ffi_bridge.cpp
+ * ffi_bridge.cpp  —  GENERIC XLA FFI (api_version=1) bridge for all pyhami
+ * Fortran PESs.
  *
- * XLA FFI (api_version=1) bridge for Fortran PESs.
+ * Wraps the generic C batch functions from enzyme_bridge.c:
+ *   poten_batch(int n, int dof, double *coords, double *energies)
+ *   poten_batch_grad(int n, int dof, double *coords, double *grads)
  *
- * Wraps the C batch functions from enzyme_bridge.c:
- *   poten_batch(int n, double *coords, double *energies)
- *   poten_batch_grad(int n, double *coords, double *grads)
- *
- * and exposes them as typed XLA FFI handlers registered via:
+ * and exposes them as typed XLA FFI handlers registered from Python via:
  *   jax.ffi.register_ffi_target("pes_energy", jax.ffi.pycapsule(lib.PesEnergyHandler), ...)
  *   jax.ffi.register_ffi_target("pes_grad",   jax.ffi.pycapsule(lib.PesGradHandler),   ...)
  *
- * Scalar and batch calls — unified via n=1 trick
- * ─────────────────────────────────────────────
- * The Python layer declares a scalar base function (dof,)→() with
- * vmap_method="broadcast_all".  Under jax.vmap, JAX prepends the batch
- * dimension and calls the handler with (N, dof)→(N,) in a single dispatch.
- * For a plain scalar call the handler receives (dof,) — a 1-D buffer.
+ * Fully molecule-agnostic: the number of degrees of freedom (dof) is read
+ * from the input buffer's trailing dimension and forwarded to the batch
+ * functions, so the same compiled bridge serves any surface that follows
+ * the unified `poten(x, f)` ABI.
  *
- * A (dof,) C-contiguous buffer is memory-identical to a (1, dof) row-major
- * array: elements are [q0, q1, q2, ...].  So we simply set n=1 when the
- * input is 1-D and call poten_batch / poten_batch_grad either way.
- * No branching on computation — just on which N to pass.
+ * Scalar and batch calls — unified via the n=1 trick
+ * ──────────────────────────────────────────────────
+ * The Python layer declares a base function (dof,)→() with
+ * vmap_method="broadcast_all".  Under jax.vmap, JAX prepends the batch
+ * dimension and calls the handler with (N, dof)→(N,) in one dispatch.
+ * A plain scalar call hands the handler a 1-D (dof,) buffer, which is
+ * memory-identical to (1, dof); we set n=1 in that case.  No branching on
+ * computation — only on which (n, dof) to pass.
  *
  * GPU portability: replace the CPU poten_batch symbols with OpenACC
- * deviceptr wrappers and register platform="cuda" targets.  The Python
- * layer (pes_ffi.py / TyuterevFortran) needs no changes.
+ * deviceptr wrappers and register platform="cuda" targets; the Python layer
+ * (pes.py / the FortranPES subclasses) needs no changes.
  *
- * Build (see build_one.sh Part B):
+ * Build (see build_all.sh Part B):
  *   clang++ -O2 -shared -fPIC -std=c++17 -I<jaxlib>/include \
- *       ffi_bridge.cpp -lpes -o libpes_ffi.{dylib,so}
+ *       ffi_bridge.cpp -lpes_<mol> -o libpes_ffi_<mol>.{dylib,so}
  */
 
 #include "xla/ffi/api/ffi.h"
@@ -37,26 +38,25 @@
 namespace ffi = xla::ffi;
 
 // ── Forward declarations ───────────────────────────────────────────────────
-// Symbols live in libpes.{dylib,so} (built by build_one.sh Part A).
+// Symbols live in libpes_<mol>.{dylib,so} (built by build_all.sh Part A).
 
 extern "C" {
-    void poten_batch(int n, double *coords, double *energies);
-    void poten_batch_grad(int n, double *coords, double *grads);
+    void poten_batch(int n, int dof, double *coords, double *energies);
+    void poten_batch_grad(int n, int dof, double *coords, double *grads);
 }
 
 // ── Energy handler ─────────────────────────────────────────────────────────
 // Scalar call (no vmap):  coords (dof,),    energies ()
 // Batch  call (vmap):     coords (N, dof),  energies (N,)
-//
-// A 1-D input (dof,) is layout-equivalent to (1, dof): we pass n=1.
 
 static ffi::Error PesEnergyImpl(
     ffi::Buffer<ffi::DataType::F64> coords,
     ffi::Result<ffi::Buffer<ffi::DataType::F64>> energies)
 {
     auto dims = coords.dimensions();
-    int n = (dims.size() == 1) ? 1 : static_cast<int>(dims[0]);
-    poten_batch(n,
+    int dof = static_cast<int>(dims.back());
+    int n   = (dims.size() == 1) ? 1 : static_cast<int>(dims[0]);
+    poten_batch(n, dof,
                 const_cast<double *>(coords.typed_data()),
                 energies->typed_data());
     return ffi::Error::Success();
@@ -78,8 +78,9 @@ static ffi::Error PesGradImpl(
     ffi::Result<ffi::Buffer<ffi::DataType::F64>> grads)
 {
     auto dims = coords.dimensions();
-    int n = (dims.size() == 1) ? 1 : static_cast<int>(dims[0]);
-    poten_batch_grad(n,
+    int dof = static_cast<int>(dims.back());
+    int n   = (dims.size() == 1) ? 1 : static_cast<int>(dims[0]);
+    poten_batch_grad(n, dof,
                      const_cast<double *>(coords.typed_data()),
                      grads->typed_data());
     return ffi::Error::Success();
