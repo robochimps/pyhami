@@ -48,12 +48,14 @@ Usage::
 from __future__ import annotations
 
 import ctypes
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
+
+from pyhami.core._surface import _CoordSurface
 
 if TYPE_CHECKING:
     from pyhami.core.coords import CoordinateSystem
@@ -61,7 +63,7 @@ if TYPE_CHECKING:
 jax.config.update("jax_enable_x64", True)
 
 
-class PES(ABC):
+class PES(_CoordSurface):
     """Abstract base for potential energy surfaces.
 
     **Canonical interface**:
@@ -98,61 +100,14 @@ class PES(ABC):
         The coordinate system the PES was fitted in (physical units), or
         a :class:`~pyhami.core.coords.TransformedCoordinateSystem` whose
         base is the required type.
+
+    Notes
+    -----
+    Coordinate type checking and transparent transformed-coordinate
+    support are inherited from
+    :class:`~pyhami.core._surface._CoordSurface`; concrete subclasses only
+    declare :attr:`_coord_system_type` and implement :meth:`__call__`.
     """
-
-    #: The :class:`~pyhami.core.coords.CoordinateSystem` type this PES
-    #: expects.  Set in every concrete subclass.  ``None`` disables the
-    #: type check (legacy or generic surfaces).
-    _coord_system_type: type | None = None
-
-    def __init_subclass__(cls, **kwargs) -> None:
-        """Wrap ``__call__`` in any direct subclass to apply the stored transform.
-
-        The wrapper is injected once at class-definition time.  At call
-        time it checks ``self._transf``; if it is not ``None`` it maps
-        the incoming ``q_new`` back to physical coordinates before
-        forwarding to the original polynomial code.  A
-        ``__pyhami_wrapped__`` marker prevents double-wrapping if a
-        subclass itself is further subclassed without redefining
-        ``__call__``.
-        """
-        super().__init_subclass__(**kwargs)
-        if "__call__" in cls.__dict__:
-            raw_call = cls.__dict__["__call__"]
-            if getattr(raw_call, "__pyhami_wrapped__", False):
-                return   # already wrapped — skip
-            def _wrapped_call(self, q: jax.Array) -> jax.Array:
-                if self._transf is not None:
-                    q = self._transf.inverse(q)
-                return raw_call(self, q)
-            _wrapped_call.__pyhami_wrapped__ = True
-            _wrapped_call.__doc__  = raw_call.__doc__
-            _wrapped_call.__name__ = raw_call.__name__
-            cls.__call__ = _wrapped_call
-
-    def __init__(self, coord_system: "CoordinateSystem") -> None:
-        from pyhami.core.coords import TransformedCoordinateSystem
-
-        if self._coord_system_type is not None:
-            direct_match  = isinstance(coord_system, self._coord_system_type)
-            wrapped_match = (
-                isinstance(coord_system, TransformedCoordinateSystem)
-                and isinstance(coord_system.base, self._coord_system_type)
-            )
-            if not (direct_match or wrapped_match):
-                raise TypeError(
-                    f"{type(self).__name__} requires a "
-                    f"{self._coord_system_type.__name__} coordinate system "
-                    f"(or a TransformedCoordinateSystem wrapping one), "
-                    f"got {type(coord_system).__name__}."
-                )
-
-        self.coord_system = coord_system
-        self._transf = (
-            coord_system.transform
-            if isinstance(coord_system, TransformedCoordinateSystem)
-            else None
-        )
 
     @abstractmethod
     def __call__(self, q: jax.Array) -> jax.Array:
@@ -213,26 +168,6 @@ class FortranPES(PES):
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return self._fn(jnp.asarray(q, dtype=jnp.float64))
-
-
-class DipoleSurface(ABC):
-    """Abstract base for dipole moment surfaces."""
-
-    @abstractmethod
-    def __call__(self, q: jax.Array) -> jax.Array:
-        """Return dipole moment vector at internal coordinates *q*.
-
-        Parameters
-        ----------
-        q : jax.Array, shape (n_dof,)
-            Internal coordinates in the canonical convention:
-            stretches in **Å**, angles in **radians**.
-
-        Returns
-        -------
-        jax.Array, shape (3,)
-            Dipole moment vector in Debye.
-        """
 
 
 # ---------------------------------------------------------------------------
