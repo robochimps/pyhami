@@ -56,6 +56,30 @@ in always live together.
 
 ---
 
+## Naming conventions
+
+| Item | Convention | Examples |
+|---|---|---|
+| Molecule package | lowercase chemical formula | `h2s`, `h2co`, `ocs`, `hcn`, `nh3` |
+| PES / DMS class | surname of the surface's (first) author, CamelCase | `Tyuterev`, `AlRefaie`, `Owens` |
+| PES / DMS module file | lowercase author surname | `tyuterev.py`, `owens.py` |
+| Fortran backend variant | author surname + `Fortran` | `TyuterevFortran`, `HarrisFortran` |
+| Coordinate system class | `<Topology>Coords` | `XYZCoords`, `X2YZCoords` |
+| Coordinate transformation class | `<Molecule><Method>Transformation` | `H2SLinearTransformation`, `H2SIResNetTransformation` |
+
+Notes:
+
+- Use the **lowercase chemical formula** for molecule directories (`h2s`, not
+  `H2S` or `hydrogen_sulfide`).
+- Name a surface after the **author**, not the method or basis set. If one author
+  has multiple surfaces for the same molecule, disambiguate with a year or method
+  suffix (e.g. a `2013` suffix), but keep the surname as the stem.
+- The pure-JAX and Fortran versions of the same surface share the surname; the
+  Fortran one only adds the `Fortran` suffix, so they remain drop-in
+  interchangeable.
+
+---
+
 ## 1. Adding a potential energy surface
 
 A PES contribution **must** be backed by a coordinate system in the same
