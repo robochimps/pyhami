@@ -19,7 +19,7 @@ Public coordinate convention (canonical Å/rad — same as :class:`Harris`)::
 
 The Å→Bohr, gamma→cos(gamma) and Hartree→cm⁻¹ conversions are performed
 inside the Fortran unified-ABI entry point ``poten(x, f)``
-(``vqzano_clean.f90``), so this wrapper passes canonical Å/rad coordinates
+(``harris.f``), so this wrapper passes canonical Å/rad coordinates
 straight through and Enzyme differentiates through the conversions —
 gradients arrive in cm⁻¹/Å and cm⁻¹/rad, matching the pure-JAX backend.
 
