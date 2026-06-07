@@ -4,142 +4,378 @@ Thank you for considering a contribution. This document describes the rules
 and conventions that keep the codebase consistent and that CI will enforce
 automatically.
 
+There are five common kinds of contribution, each with its own section below:
+
+1. [A new potential energy surface (PES)](#1-adding-a-potential-energy-surface) — Python or Fortran.
+2. [A new dipole moment surface (DMS)](#2-adding-a-dipole-moment-surface) — Python or Fortran.
+3. [A new coordinate system](#3-adding-a-coordinate-system).
+4. [A new coordinate transformation](#4-adding-a-coordinate-transformation) — optimised / learned coordinates.
+5. [Bug fixes, examples, and issues](#5-bug-fixes-examples-and-issues).
+
+All of them end the same way: the [branch and PR workflow](#branch-and-pr-workflow).
+
+The canonical unit convention applies everywhere and is non-negotiable:
+
+| Quantity | Unit |
+|---|---|
+| Bond lengths / distances | Ångström |
+| Angles | radians |
+| Energy (PES output) | cm⁻¹ |
+| Dipole (DMS output) | Debye |
+
+If your underlying code uses different units (Bohr, degrees, Hartree, a.u.),
+convert **inside** `__call__` — never expose a non-canonical interface.
+
 ---
 
-## Adding a new potential energy surface
+## Directory layout
 
-Every PES contribution **must** include a coordinate system that links the
-internal coordinates to Cartesian geometry.  This is a hard requirement — it
-is what allows the kinetic energy operator (KEO) and all JAX-based machinery
-to work with your surface without any extra user setup.
-
-### Required directory structure
+Every molecule lives under `src/pyhami/molecules/<molecule>/` and groups its
+surfaces and coordinates into sub-packages:
 
 ```
 src/pyhami/molecules/<molecule>/
-    coords/
-        __init__.py          ← exports your CoordinateSystem subclass
-        <topology>.py        ← implementation
-    pes/
-        __init__.py          ← exports your PES subclass(es)
-        <surface_name>.py    ← implementation
+    coords/                 ← coordinate systems and transformations
+        __init__.py
+        <topology>.py       ← CoordinateSystem subclass
+        <transform>.py      ← CoordinateTransformation subclass (optional)
+    pes/                    ← potential energy surfaces (optional)
+        __init__.py
+        <surface>.py
+    dms/                    ← dipole moment surfaces (optional)
+        __init__.py
+        <surface>.py
 ```
 
-Both `coords/` and `pes/` must be proper Python packages (i.e. contain
-`__init__.py`).
+Every directory must be a proper Python package (contain `__init__.py`).
 
-### Step 1 — implement the coordinate system
+**The co-location rule (CI-enforced):** a PES or DMS that declares a
+`_coord_system_type` must reference a `CoordinateSystem` exported by *that same
+molecule's* `coords/` package. A surface and the coordinate system it is fitted
+in always live together.
 
-Subclass `pyhami.core.coords.CoordinateSystem` and implement
-`to_cartesian`:
+---
 
-```python
-from pyhami.core.coords import CoordinateSystem
-import jax.numpy as jnp
+## 1. Adding a potential energy surface
 
-class MyCoords(CoordinateSystem):
-    units = ("angstrom", "angstrom", "radian")  # one entry per DOF
+A PES contribution **must** be backed by a coordinate system in the same
+molecule package. Start by locating where your surface belongs:
 
-    def to_cartesian(self, q):
-        """Map internal coords q → Cartesian (natoms, 3) in CoM frame [Å]."""
-        r1, r2, alpha = q
-        # ... build xyz array ...
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
-```
+- **The molecule directory already exists** → add your surface file under the
+  existing `pes/` package and export it from `pes/__init__.py`.
+  - **A suitable coordinate system already exists** in that molecule's `coords/`
+    (same internal coordinates `q` your surface expects) → reuse it; set
+    `_coord_system_type` to that class. Nothing else to add on the coords side.
+  - **No suitable coordinate system exists** → first add one
+    (see [§3](#3-adding-a-coordinate-system)), then point your PES at it.
+- **The molecule directory does not exist** → create
+  `src/pyhami/molecules/<molecule>/` with both a `coords/` and a `pes/` package,
+  add the coordinate system first ([§3](#3-adding-a-coordinate-system)), then the
+  PES.
 
-`to_cartesian` is the **only** abstract method you must implement.
-`__call__` is inherited automatically and delegates to `to_cartesian`,
-so `coords(q)` and `coords.to_cartesian(q)` are equivalent.
+### 1a. A Python PES
 
-**Important:** `to_cartesian` must be a pure JAX function —
-no Python control flow that depends on array values, no NumPy calls.
-This is what makes `jax.grad`, `jax.jit`, and `jax.vmap` work through it.
-
-Export your class from `coords/__init__.py`:
-
-```python
-from .my_topology import MyCoords
-__all__ = ["MyCoords"]
-```
-
-### Step 2 — implement the PES
-
-Subclass `pyhami.core.pes.PES`, set `_coord_system_type` to your
-coordinate system class, and implement `__call__`:
+Subclass `pyhami.core.pes.PES`, set `_coord_system_type`, implement `__call__`:
 
 ```python
 from pyhami.core.pes import PES
 from pyhami.molecules.mymolecule.coords import MyCoords
 
 class MyPES(PES):
-    _coord_system_type = MyCoords   # ← must match your coords/ class
+    _coord_system_type = MyCoords   # exported by this molecule's coords/
 
     def __call__(self, q):
-        """Return scalar energy in cm⁻¹ given internal coords q."""
+        """Scalar energy in cm⁻¹ given internal coords q (Å, rad)."""
         r1, r2, alpha = q
-        # ...
+        # ... pure-JAX polynomial / spline / etc. ...
         return energy_in_wavenumbers
 ```
 
-Setting `_coord_system_type` does two things:
+`__call__` must be a pure JAX function (no value-dependent Python control flow,
+no NumPy) so that `jax.grad`, `jax.jit`, and `jax.vmap` work through it. You do
+**not** need to handle transformed coordinates — passing a
+`TransformedCoordinateSystem` is supported transparently by the base class.
 
-1. The base-class constructor validates at instantiation time that the
-   user passes the correct coordinate system — wrong-type errors are
-   caught immediately, not at evaluation time.
-2. The CI structural test (`tests/test_structure.py`) verifies that
-   `_coord_system_type` is exported by the **same molecule's** `coords/`
-   package, enforcing the co-location rule.
+Export it:
 
-### Step 3 — unit convention
+```python
+# pes/__init__.py
+from .my_surface import MyPES
+__all__ = ["MyPES"]
+```
 
-All PES subclasses must obey the canonical unit convention:
+### 1b. A Fortran PES
 
-| Quantity | Unit |
-|---|---|
-| Bond lengths / distances | Ångström |
-| Angles | radians |
-| Output energy | cm⁻¹ |
+Use this when you already have a validated Fortran surface and want native
+performance with Enzyme-generated gradients. The Python wrapper subclasses
+`pyhami.core.pes.FortranPES`; the surface itself is compiled to a shared library
+via the XLA FFI bridge.
 
-If your Fortran or Python code uses different units (e.g. Bohr, degrees,
-Hartree) convert internally inside `__call__` — never expose a non-canonical
-interface to the user.
+Steps (use the H₂S Tyuterev surface as the reference implementation —
+`pes/tyuterev.f90` + `pes/tyuterev_ffi.py`):
+
+1. **Add the Fortran source** to the molecule's `pes/` directory. It must expose
+   a batched energy entry point (see `bridge/ffi_bridge.cpp` and the existing
+   `*.f90` files for the expected `poten_batch` / gradient signatures).
+2. **Wire it into the build.** The toolchain (Fortran → LLVM IR → Enzyme AD →
+   `libpes`, then `ffi_bridge.cpp` → `libpes_ffi.{so,dylib}`) is driven by
+   `build_one.sh` / `build_all.sh`; the C/Enzyme and FFI bridges live in
+   `bridge/`. Follow an existing molecule's entry in `build_all.sh`.
+3. **Write the Python wrapper:**
+
+   ```python
+   import platform
+   from pathlib import Path
+   from pyhami.core.pes import FortranPES
+   from pyhami.molecules.mymolecule.coords import MyCoords
+
+   _DOF = 3
+   _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
+   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi.{_LIBEXT}"
+
+   class MyPESFortran(FortranPES):
+       _coord_system_type = MyCoords
+
+       def __init__(self, coord_system):
+           super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)
+   ```
+
+   If the Fortran code already uses Å/rad and returns cm⁻¹, no override is
+   needed. Otherwise override `__call__`, convert, and call
+   `super().__call__(q_converted)`.
+
+A Fortran wrapper should be a drop-in replacement for the pure-JAX version
+(identical interface and units). Where both exist, add a
+`tests/<molecule>_fortran_vs_python.py` consistency check (see existing ones).
+
+---
+
+## 2. Adding a dipole moment surface
+
+A DMS works exactly like a PES, with two differences: it returns a **vector**
+of shape `(n_components,)` (3 by default) in **Debye**, and that vector lives in
+a **molecule-fixed frame** that must be consistent with the coordinate system's
+embedding. Base classes live in `pyhami.core.dms`.
+
+Decide where it belongs using the same checklist as for a PES:
+
+- **Molecule directory exists** → add your file to the molecule's `dms/` package
+  (create the `dms/` package if it is the first dipole surface) and export it.
+  - **Suitable coordinate system exists** → reuse it, set `_coord_system_type`.
+  - **No suitable coordinate system** → add one ([§3](#3-adding-a-coordinate-system)) first.
+- **Molecule directory does not exist** → create it with `coords/` and `dms/`,
+  add the coordinate system first, then the DMS.
+
+### 2a. A Python DMS
+
+```python
+from pyhami.core.dms import DipoleSurface
+from pyhami.molecules.mymolecule.coords import MyCoords
+
+class MyDMS(DipoleSurface):
+    _coord_system_type = MyCoords
+    n_components = 3                      # override only if not 3
+
+    def __call__(self, q):
+        """Dipole vector (n_components,) in Debye, q in (Å, rad)."""
+        # ... pure JAX ...
+        return mu
+```
+
+Derive the molecule-fixed frame from the **coordinate system's** embedding
+(`self.coord_system.to_cartesian`, using the base system when a transformed one
+is passed) rather than a separate hardcoded geometry — this guarantees the
+dipole frame matches the KEO/PES frame used for intensities. See
+`molecules/h2s/dms/alyt2013.py` and `molecules/ocs/dms/owens.py` for the
+pattern. The primary derivative of a DMS is the Jacobian
+(`jax.jacobian(dms)(q)` → `(n_components, n_dof)`).
+
+### 2b. A Fortran DMS
+
+Subclass `pyhami.core.dms.FortranDipoleSurface`. Because the output is a vector,
+the native library must expose a **value** handler returning `(n_components,)`
+**and** a **Jacobian** handler returning `(n_components, dof)` (row-major); the
+reverse-mode rule contracts the cotangent as `Jᵀg`. The expected FFI target
+names are `DmsValueHandler` / `DmsJacHandler`.
+
+> Note: the Fortran DMS path is currently a skeleton — there is not yet a
+> compiled dipole library or the matching handlers in `bridge/`. If you are
+> adding the first Fortran DMS, you will also need to extend the bridge and
+> build scripts; please open an issue first so we can coordinate.
+
+---
+
+## 3. Adding a coordinate system
+
+A coordinate system maps internal coordinates `q` to centre-of-mass-frame
+Cartesian geometry. It is the foundation the KEO, G-matrix, PES, and DMS all
+build on via JAX autodiff.
+
+- **The molecule directory already exists** → add your topology file to the
+  existing `coords/` package and export it from `coords/__init__.py`.
+- **The molecule directory does not exist** → create
+  `src/pyhami/molecules/<molecule>/coords/` with an `__init__.py`.
+
+Subclass `pyhami.core.coords.CoordinateSystem`:
+
+```python
+from pyhami.core.coords import CoordinateSystem
+import jax.numpy as jnp
+
+class MyCoords(CoordinateSystem):
+    units = ("angstrom", "angstrom", "radian")   # one label per DOF
+
+    def to_cartesian(self, q):
+        """Internal coords q → Cartesian (natoms, 3) in CoM frame [Å]."""
+        r1, r2, alpha = q
+        xyz = jnp.array([...])                    # build geometry
+        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
+        return xyz - com[None, :]
+```
+
+Requirements:
+
+- **`to_cartesian` is the only abstract method you must implement.** `__call__`
+  is inherited and delegates to it, so `coords(q)` ≡ `coords.to_cartesian(q)`.
+  (`inverse` is optional and only needed by some workflows.)
+- **It must be pure JAX** — no value-dependent control flow, no NumPy — so the
+  KEO's autodiff and `jit`/`grad`/`vmap` work through it.
+- **Set `units`** — a tuple with one entry per degree of freedom, using the
+  canonical convention (`"angstrom"` for stretches, `"radian"` for angles).
+- **Return shape `(natoms, 3)`** in the centre-of-mass frame, in Ångström.
+
+Export it:
+
+```python
+# coords/__init__.py
+from .my_topology import MyCoords
+__all__ = ["MyCoords"]
+```
+
+CI checks that every coordinate system exported by `coords/` actually implements
+`to_cartesian` (an abstract leftover is caught by `inspect.isabstract`).
+
+---
+
+## 4. Adding a coordinate transformation
+
+A coordinate transformation is an optimised or learned bijection between a
+base (physical) coordinate set and a new one in which the PES/KEO are better
+behaved (e.g. Hermite-scaled or a normalising flow). It is **not** a new
+coordinate system — it composes with an existing one via
+`TransformedCoordinateSystem(base_coords, transform)`, which PES, DMS, and KEO
+all accept transparently.
+
+Subclass `pyhami.core.coords.CoordinateTransformation` and implement two
+JAX-differentiable, `vmap`-able methods:
+
+- `forward(q_phys)` — base (physical) → optimised coordinates.
+- `inverse(q_new)` — optimised → base; this is what the KEO uses at runtime.
+
+Place the class in the relevant molecule's `coords/` package
+(`coords/<transform>.py`) and export it from `coords/__init__.py`.
+
+### How to serve the parameters
+
+Choose based on how many parameters your model has:
+
+- **A handful of parameters (e.g. a linear/diagonal transform)** → **hardcode
+  them in the module.** No HuggingFace repo needed. Follow the linear example:
+  `molecules/h2s/coords/linear.py` (and `linear_opt.py`) define `LINEAR_A` /
+  `LINEAR_B` module constants and subclass `LinearTransformation`:
+
+  ```python
+  import numpy as np
+  from pyhami.core.coords import LinearTransformation
+
+  LINEAR_A = (0.1249..., 0.1251..., 0.1830...)   # scale
+  LINEAR_B = (1.3995..., 1.3926..., 1.6227...)   # shift (Å, Å, rad)
+
+  class MyLinearTransformation(LinearTransformation):
+      def __init__(self, a=None, b=None):
+          a = np.asarray(LINEAR_A if a is None else a, dtype=np.float64)
+          b = np.asarray(LINEAR_B if b is None else b, dtype=np.float64)
+          super().__init__(a=a, b=b)
+  ```
+
+- **A large / trained model (e.g. a neural network)** → **host the architecture
+  and weights on the HuggingFace Hub** and load them with a `from_pretrained`
+  classmethod. Follow `molecules/h2s/coords/iresnet.py`. Required security
+  posture (do not relax these):
+  - require an explicit `trust_remote_code=True` (downloading and executing
+    remote code is a deliberate act);
+  - support pinning a `revision` (commit hash/tag) and pin it in production;
+  - verify downloaded artifacts and load via the cached
+    `from_pretrained(repo_id, revision=..., trust_remote_code=True)` path.
+
+  Keep `__init__` for the loaded-parameter case and route HF loading through
+  `from_pretrained` (see the iresnet implementation for the exact pattern).
+
+Whichever route you take, the runtime interface is identical: construct the
+transform, wrap with `TransformedCoordinateSystem`, and build the PES/DMS/KEO on
+the wrapped system.
+
+---
+
+## 5. Bug fixes, examples, and issues
+
+- **Bugs** — if you can, open an issue first with a minimal reproducer
+  (coordinates, expected vs actual). Fixes should come with a regression test
+  under `tests/` so the bug cannot return.
+- **Examples** — runnable scripts go in `examples/`; keep them self-contained
+  and fast. The `examples/h2s_compute_vib_spectra*.py` files are good templates.
+- **Issues** — feature requests, surfaces you'd like to see added, or questions
+  about the abstractions are all welcome. For anything that touches the build
+  toolchain or the Fortran/FFI bridges, open an issue before a large PR so we can
+  coordinate.
 
 ---
 
 ## CI checks
 
-Two automated tests run on every push and pull request:
+Tests run on every push and pull request:
 
-- **`tests/test_sanity.py`** — import checks and basic numerical sanity
-  (energy finite, gradient shape correct, JAX transforms work).
-- **`tests/test_structure.py`** — structural checks:
-  - every molecule with `pes/` has a `coords/` package,
-  - every `CoordinateSystem` subclass exported by `coords/` implements `to_cartesian` (is not abstract), and
-  - each PES's `_coord_system_type` is exported by that molecule's own `coords/`.
+- **`tests/test_sanity.py`** — import checks and basic numerical sanity (finite
+  energy, correct gradient shapes, JAX transforms work).
+- **`tests/keo_pes_binding.py`** — structural checks for PES: every molecule with
+  a `pes/` package has a `coords/` package; every exported `CoordinateSystem`
+  implements `to_cartesian`; each PES's `_coord_system_type` is exported by that
+  molecule's own `coords/`.
+- **`tests/keo_dms_binding.py`** — the same structural checks for DMS.
 
-A PR that adds a PES without the matching `coords/` package will fail
-`test_structure.py` and cannot be merged.
-
-Run both locally before opening a PR:
+Run them locally before opening a PR:
 
 ```bash
-PYTHONPATH=src pytest tests/test_sanity.py tests/test_structure.py -v
+PYTHONPATH=src pytest tests/test_sanity.py tests/keo_pes_binding.py tests/keo_dms_binding.py -v
 ```
+
+A PR that adds a PES or DMS without the matching `coords/` package (or with a
+`_coord_system_type` that lives in another molecule) will fail these tests and
+cannot be merged.
 
 ---
 
 ## Branch and PR workflow
 
-1. Create a feature branch from `main`:
+This is the same for every contribution above.
+
+1. Fork the repository (external contributors) and create a feature branch from
+   `main`:
    ```bash
    git checkout -b feature/<short-description>
    ```
-2. Implement your changes, add tests if applicable.
-3. Open a pull request targeting `main`.
-4. CI (`.github/workflows/test.yml`) runs automatically on the PR.
-5. Once CI is green and the PR is reviewed, it is merged.
+2. Implement your changes. Add or update tests and, for new surfaces, an example
+   if helpful.
+3. Run the checks locally:
+   ```bash
+   PYTHONPATH=src pytest tests/test_sanity.py tests/keo_pes_binding.py tests/keo_dms_binding.py -v
+   ```
+4. Commit and push your branch, then open a pull request targeting `main`.
+   Describe what you added and reference any related issue.
+5. CI (`.github/workflows/test.yml`) runs automatically on the PR.
+6. Once CI is green and the PR is reviewed, a maintainer merges it.
 
 Version tags (`v0.1.0`, `v0.2.0`, …) are created by the maintainers after
-merging one or more features.  Tagging triggers the wheel build and TestPyPI
-publish workflows automatically.
+merging one or more features. Tagging triggers the wheel build and publish
+workflows automatically.
+```
