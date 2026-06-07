@@ -8,7 +8,7 @@ from pyhami.molecules.h2co.pes.AlRefaie import poten
 from pyhami.molecules.h2s import params
 from pyhami.molecules.h2s.coords import XYZCoords
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
-from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
+from pyhami.molecules.h2s.coords.linear_opt import H2SLinearTransformation
 from pyhami.molecules.h2s.pes import Tyuterev
 from pyhami.core.keo import KEO
 from pyhami.core.coords import (
@@ -17,6 +17,7 @@ from pyhami.core.coords import (
 )
 import sys
 from pathlib import Path
+import opt_einsum as oe
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from numpy.polynomial.hermite import hermgauss
@@ -43,17 +44,28 @@ def _grad_log_abs_det_jac_x(model, x_batch, **kwargs):
 def _compute_keo_from_g(model_x, r, gvib, psi, dpsi, W):
     df = _jac_x(model_x, r)
     dlog_det = _grad_log_abs_det_jac_x(model_x, r)
-    gvib1 = jnp.einsum("gka,gab...,glb->gkl...", df, gvib, df)
-    gvib2 = 0.5 * jnp.einsum("gka,gab...,gb->gk...", df, gvib, dlog_det)
-    gvib3 = 0.5 * jnp.einsum("ga,gab...,gkb->gk...", dlog_det, gvib, df)
-    gvib4 = 0.25 * jnp.einsum("ga,gab...,gb->g...", dlog_det, gvib, dlog_det)
+    #gvib1 = jnp.einsum("gka,gab...,glb->gkl...", df, gvib, df)
+    gvib1 = oe.contract("gka,gab...,glb->gkl...", df, gvib, df)
+    #gvib2 = 0.5 * jnp.einsum("gka,gab...,gb->gk...", df, gvib, dlog_det)
+    gvib2 = 0.5 * oe.contract("gka,gab...,gb->gk...", df, gvib, dlog_det)
+    #gvib3 = 0.5 * jnp.einsum("ga,gab...,gkb->gk...", dlog_det, gvib, df)
+    gvib3 = 0.5 * oe.contract("ga,gab...,gkb->gk...", dlog_det, gvib, df)
+
+    #gvib4 = 0.25 * jnp.einsum("ga,gab...,gb->g...", dlog_det, gvib, dlog_det)
+    gvib4 = 0.25 * oe.contract("ga,gab...,gb->g...", dlog_det, gvib, dlog_det)
     #gcor = jnp.einsum("gka,ga...->gk...", df, gcor)
 
+    #keo_vib = (
+     #   jnp.einsum("gik,gkl...,gjl,g->ij...", dpsi, gvib1, dpsi, W)
+      #  + jnp.einsum("gik,gk...,gj,g->ij...", dpsi, gvib2, psi, W)
+       # + jnp.einsum("gi,gk...,gjk,g->ij...", psi, gvib3, dpsi, W)
+       # + jnp.einsum("gi,g...,gj,g->ij...", psi, gvib4, psi, W)
+    #)
     keo_vib = (
-        jnp.einsum("gik,gkl...,gjl,g->ij...", dpsi, gvib1, dpsi, W)
-        + jnp.einsum("gik,gk...,gj,g->ij...", dpsi, gvib2, psi, W)
-        + jnp.einsum("gi,gk...,gjk,g->ij...", psi, gvib3, dpsi, W)
-        + jnp.einsum("gi,g...,gj,g->ij...", psi, gvib4, psi, W)
+        oe.contract("gik,gkl...,gjl,g->ij...", dpsi, gvib1, dpsi, W)
+        + oe.contract("gik,gk...,gj,g->ij...", dpsi, gvib2, psi, W)
+        + oe.contract("gi,gk...,gjk,g->ij...", psi, gvib3, dpsi, W)
+        + oe.contract("gi,g...,gj,g->ij...", psi, gvib4, psi, W)
     )
     #keo_cor = jnp.einsum(
      #       "gik,gk...,gj,g->ij...", dpsi, gcor, psi, W
@@ -99,7 +111,8 @@ if __name__ == "__main__":
     # compute matrix elements
     ndof = 3
     G3 = np.array(g_at_grid)[:, :ndof, :ndof]   # (n_pts, 3, 3)
-    H = 0.5 * np.einsum('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W) + np.einsum('jk,j,jl,j->kl', psi, U_at_grid+p_at_grid, psi, W)
+    #H = 0.5 * np.einsum('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W) + np.einsum('jk,j,jl,j->kl', psi, U_at_grid+p_at_grid, psi, W)
+    H = 0.5 * oe.contract('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W) + oe.contract('jk,j,jl,j->kl', psi, U_at_grid+p_at_grid, psi, W)
     # diagonalize 
     evals, evecs = np.linalg.eigh(H)
     print("Ground state: {:.4f} cm⁻¹".format(evals[0]))
@@ -127,7 +140,8 @@ if __name__ == "__main__":
     pes_original_at_r = batch_energy_original(r)
     pseudo_original_at_r = batch_pseudo_original(r)
 
-    H_original = 0.5 * T_original + np.einsum('jk,j,jl,j->kl', psi, pes_original_at_r + pseudo_original_at_r, psi, W)
+    #H_original = 0.5 * T_original + np.einsum('jk,j,jl,j->kl', psi, pes_original_at_r + pseudo_original_at_r, psi, W)
+    H_original = 0.5 * T_original + oe.contract('jk,j,jl,j->kl', psi, pes_original_at_r + pseudo_original_at_r, psi, W)
     # diagonalize original Hamiltonian
     print("ground state: {:.4f} cm⁻¹".format(evals[0]))
     evals_original, evecs_original = np.linalg.eigh(H_original)
