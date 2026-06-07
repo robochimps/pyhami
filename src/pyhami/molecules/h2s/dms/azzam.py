@@ -553,7 +553,7 @@ def dipole(q, internal_to_cartesian):
     return jnp.dot(jnp.array([mu1, mu2, mu3]), tmat)
 
 
-class ALYT2013(DipoleSurface):
+class Azzam(DipoleSurface):
     """Azzam et al. (2013/2015) analytic dipole moment surface for H₂S.
 
     Polynomial expansion in bond-length and cosine-angle displacements
