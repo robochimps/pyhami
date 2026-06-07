@@ -87,9 +87,13 @@ CLANGXX="${LLVM_BIN:+${LLVM_BIN}/}clang++"
 LIBEXT="dylib"; case "$(uname)" in Linux*) LIBEXT="so" ;; esac
 
 # ── Locate jaxlib XLA FFI headers ────────────────────────────────────────────
-JAX_INCLUDE=$(python3 -c \
+# Honour a pre-set JAX_INCLUDE (e.g. exported by CI) so the headers can come
+# from a jaxlib that this shell's python3 cannot import — needed when the build
+# runs inside an environment (nix-shell, container) whose python3 differs from
+# the one that pip-installed jaxlib.  Falls back to auto-detection otherwise.
+JAX_INCLUDE="${JAX_INCLUDE:-$(python3 -c \
     "import jaxlib, pathlib; \
-     print(pathlib.Path(jaxlib.__file__).parent / 'include')" 2>/dev/null || echo "")
+     print(pathlib.Path(jaxlib.__file__).parent / 'include')" 2>/dev/null || echo "")}"
 
 # ════════════════════════════════════════════════════════════════════════════
 #  build_pes <molecule>
