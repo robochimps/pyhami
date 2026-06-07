@@ -333,25 +333,30 @@ the wrapped system.
 
 ## CI checks
 
-Tests run on every push and pull request:
+The structural tests run on every push and pull request
+(`.github/workflows/test.yml`):
 
-- **`tests/test_sanity.py`** — import checks and basic numerical sanity (finite
-  energy, correct gradient shapes, JAX transforms work).
 - **`tests/keo_pes_binding.py`** — structural checks for PES: every molecule with
   a `pes/` package has a `coords/` package; every exported `CoordinateSystem`
   implements `to_cartesian`; each PES's `_coord_system_type` is exported by that
   molecule's own `coords/`.
 - **`tests/keo_dms_binding.py`** — the same structural checks for DMS.
 
-Run them locally before opening a PR:
+A PR that adds a PES or DMS without the matching `coords/` package (or with a
+`_coord_system_type` that lives in another molecule) will fail these and cannot
+be merged. Run them locally before opening a PR:
 
 ```bash
-PYTHONPATH=src pytest tests/test_sanity.py tests/keo_pes_binding.py tests/keo_dms_binding.py -v
+PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py -v
 ```
 
-A PR that adds a PES or DMS without the matching `coords/` package (or with a
-`_coord_system_type` that lives in another molecule) will fail these tests and
-cannot be merged.
+There is also a broader numerical suite, **`tests/test_sanity.py`** (finite
+energy, gradient shapes, JAX transforms). It is not yet wired into CI — run it
+locally when changing surface numerics:
+
+```bash
+PYTHONPATH=src pytest tests/test_sanity.py -v
+```
 
 ---
 
