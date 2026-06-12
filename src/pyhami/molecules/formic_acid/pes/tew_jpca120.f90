@@ -26,7 +26,7 @@ subroutine poten(x, f)
    double precision, intent(out) :: f
    integer, parameter :: natoms=5
    double precision, parameter :: bohr_to_angstrom = 0.5291772083, hartree_to_invcm = 219474.6313710
-   double precision :: g(3*natoms), h(3*natoms*(3*natoms+1)/2)
+   double precision :: g(3*natoms), h(3*natoms*(3*natoms+1)/2), e
    integer :: iopt
    iopt = 0
    call pes(reshape(x / bohr_to_angstrom, [3, natoms]), iopt, e, g, h)
