@@ -1,8 +1,8 @@
 subroutine poten_ch3f_hl(local, f)
   implicit none
 
-  double precision local(9)
-  double precision f
+  double precision, intent(in) :: local(9)
+  double precision, intent(out) :: f
 
   integer, parameter :: parmax = 405
   double precision, parameter :: par(parmax) = (/ &
@@ -4105,7 +4105,7 @@ subroutine poten_ch3f_hl(local, f)
 
   f = vtot
 
-end function poten_ch3f_hl
+end subroutine poten_ch3f_hl
 
   subroutine ML_symmetry_transformation_XY3(ioper,src,dst)
     implicit none
