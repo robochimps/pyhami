@@ -2,7 +2,7 @@ import platform
 from pathlib import Path
 
 from pyhami.core.pes import FortranPES
-from pyhami.molecules.formic_acid.coords import Cartesian
+from pyhami.molecules.hcooh.coords import Cartesian
 
 _DOF = 15
 _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
