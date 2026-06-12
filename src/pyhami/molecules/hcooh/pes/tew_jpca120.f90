@@ -26,14 +26,12 @@ subroutine poten(x, f)
    double precision, intent(out) :: f
    integer, parameter :: natoms=5
    double precision, parameter :: bohr_to_angstrom = 0.5291772083, hartree_to_invcm = 219474.6313710
-   double precision :: g(3*natoms), h(3*natoms*(3*natoms+1)/2), e
-   integer :: iopt
-   iopt = 0
-   call pes(reshape(x / bohr_to_angstrom, [3, natoms]), iopt, e, g, h)
+   double precision :: e
+   call pes(reshape(x / bohr_to_angstrom, [3, natoms]), e)
    f = e * hartree_to_invcm
 end subroutine poten
 
-    subroutine pes(x,iopt,e,g,h)
+    subroutine pes(x,e)
 !   PES for formic acid  (trans and cis rotamers)
 !     Fit to 17076 RHF fc-CCSD(T)(F12*)/cc-pVTZ-F12 energies 
 !     Fit set does not include points with energies above 15000 cm^-1
@@ -52,15 +50,10 @@ end subroutine poten
 ! Input:  Cartesian coordiates in bohr - connectivity assumed to be as eq structure
      double precision, intent(in) :: x(3,natoms)
 
-! Input:  iopt = 0 : energy 
-!         iopt = 1 : energy and cartesian gradient
-!         iopt = 2 : energy, gradient and hessian 
-     integer,          intent(in) :: iopt
-
 ! Output: energy above equilibrium in Hartree
 !         Cartesian gradient in atomic units
 !         Cartesian hessian in atomic units (triangular packed  i=1,n ; j = 1,i)
-     double precision, intent(out) :: e, g(3*natoms), h(3*natoms*(3*natoms+1)/2)
+     double precision, intent(out) :: e
 
 ! Local
      integer           :: i, j, k, l, ii, jj, ij, kl, ix, jx
@@ -2575,46 +2568,6 @@ end subroutine poten
       enddo
      enddo
 
-     if (iopt.ge.1) then
-
-      ! build B matrix  dr/dx  from r = |xi-xj|
-      B=0.d0
-      if (iopt.ge.2) db=0.d0
-      ij=0
-      do i = 1,natoms
-       do j = 1,i-1
-        ij=ij+1
-        ix=(i-1)*3
-        jx=(j-1)*3
-        r(1:3)=x(1:3,i)-x(1:3,j)
-        rrij=r(1)**2+r(2)**2+r(3)**2
-        rrij=1.d0/dsqrt(rrij)
-        r(1:3)=rrij*r(1:3)
-        B(ij,ix+1:ix+3) =  r(1:3)
-        B(ij,jx+1:jx+3) = -r(1:3)
-        if (iopt.ge.2) then  ! dB/dx 
-         do k = 1,3
-          dB(ij,ix+k,ix+k) =  rrij
-          dB(ij,jx+k,jx+k) =  rrij
-          dB(ij,ix+k,jx+k) = -rrij
-          dB(ij,jx+k,ix+k) = -rrij
-         enddo
-         do k = 1,3
-          do l = 1,3
-           d0 = r(k)*r(l)*rrij
-           dB(ij,ix+k,ix+l) = dB(ij,ix+k,ix+l) - d0
-           dB(ij,jx+k,jx+l) = dB(ij,jx+k,jx+l) - d0
-           dB(ij,ix+k,jx+l) = dB(ij,ix+k,jx+l) + d0
-           dB(ij,jx+k,ix+l) = dB(ij,jx+k,ix+l) + d0
-          enddo
-         enddo
-        end if
-       enddo
-      enddo
-
-     end if
-
-     if (iopt.ge.0) then
 
        e=shift
 
@@ -2658,187 +2611,6 @@ end subroutine poten
          call v_gauss(4,r,g4d(1,i),g4d(5,i),g4d(9,i),g4d(10,i),v)
          e = e+v
        enddo
-
-     end if
-
-     if (iopt.ge.1) then
-
-      g=0.d0
-      gint=0.d0
-
-      do i = 1,nmorse
-        ii=imorse(i)
-        r(1)=dist(ii)
-        call f_morse(morse(1,i),morse(2,i),morse(3,i),r(1),gg(1))
-        gint(ii) = gint(ii)-gg(1)
-      enddo
-
-      do i = 1,ng1d
-        ii=ig1d(i)
-        r(1)=dist(ii)
-        call f_gauss(1,r,g1d(1,i),g1d(2,i),g1d(3,i),g1d(4,i),gg)
-        gint(ii) = gint(ii)+gg(1)
-      enddo
-
-      do i = 1,ng2d
-       do j = 1,2
-        ii=ig2d(j,i)
-        r(j)=dist(ii)
-       enddo
-       call f_gauss(2,r,g2d(1,i),g2d(3,i),g2d(5,i),g2d(6,i),gg)
-       do j = 1,2
-        ii=ig2d(j,i)
-        gint(ii) = gint(ii)+gg(j)
-       enddo
-      enddo
-
-      do i = 1,ng3d
-       do j = 1,3
-        ii=ig3d(j,i)
-        r(j)=dist(ii)
-       enddo
-       call f_gauss(3,r,g3d(1,i),g3d(4,i),g3d(7,i),g3d(8,i),gg)
-       do j = 1,3
-        ii=ig3d(j,i)
-        gint(ii) = gint(ii)+gg(j)
-       enddo
-      enddo
-
-      do i = 1,ng4d
-       do j = 1,4
-        ii=ig4d(j,i)
-        r(j)=dist(ii)
-       enddo
-       call f_gauss(4,r,g4d(1,i),g4d(5,i),g4d(9,i),g4d(10,i),gg)
-       do j = 1,4
-        ii=ig4d(j,i)
-        gint(ii) = gint(ii)+gg(j)
-       enddo
-      enddo
-
-      do i = 1,3*natoms
-       do j = 1,ndist
-        g(i) = g(i) + B(j,i) * gint(j)
-       enddo
-      enddo
-
-     end if
-
-
-     if (iopt.ge.2) then
-
-      h = 0.d0
-      hint = 0.d0
-
-      do i = 1,nmorse
-        ii=imorse(i)
-        r(1)=dist(ii)
-        call h_morse(morse(1,i),morse(2,i),morse(3,i),r(1),hh(1))
-        ij = (ii-1)*ii/2 + ii
-        hint(ij) = hint(ij)+hh(1)
-      enddo
-
-      do i = 1,ng1d
-        ii=ig1d(i)
-        r(1)=dist(ii)
-        call h_gauss(1,r,g1d(1,i),g1d(2,i),g1d(3,i),g1d(4,i),hh)
-        ij = (ii-1)*ii/2 + ii
-        hint(ij) = hint(ij)+hh(1)
-      enddo
-
-      do i = 1,ng2d
-       do j = 1,2
-        ii=ig2d(j,i)
-        r(j)=dist(ii)
-       enddo
-       call h_gauss(2,r,g2d(1,i),g2d(3,i),g2d(5,i),g2d(6,i),hh)
-       ij = 0
-       do j = 1,2
-        do k = 1,j
-         ij=ij+1
-         ii=ig2d(j,i)
-         jj=ig2d(k,i)
-         call iorder(jj,ii)
-         kl = (ii-1)*ii/2 + jj
-         hint(kl) = hint(kl)+hh(ij)
-        enddo
-       enddo
-      enddo
-
-      do i = 1,ng3d
-       do j = 1,3
-        ii=ig3d(j,i)
-        r(j)=dist(ii)
-       enddo
-       call h_gauss(3,r,g3d(1,i),g3d(4,i),g3d(7,i),g3d(8,i),hh)
-       ij = 0
-       do j = 1,3
-        do k = 1,j
-         ij=ij+1
-         ii=ig3d(j,i)
-         jj=ig3d(k,i)
-         call iorder(jj,ii)
-         kl = (ii-1)*ii/2 + jj
-         hint(kl) = hint(kl)+hh(ij)
-        enddo
-       enddo
-      enddo
-
-      do i = 1,ng4d
-       do j = 1,4
-        ii=ig4d(j,i)
-        r(j)=dist(ii)
-       enddo
-       call h_gauss(4,r,g4d(1,i),g4d(5,i),g4d(9,i),g4d(10,i),hh)
-       ij = 0
-       do j = 1,4
-        do k = 1,j
-         ij=ij+1
-         ii=ig4d(j,i)
-         jj=ig4d(k,i)
-         call iorder(jj,ii)
-         kl = (ii-1)*ii/2 + jj
-         hint(kl) = hint(kl)+hh(ij)
-        enddo
-       enddo
-      enddo
-
-      ij = 0
-      do i = 1,3*natoms
-       do j = 1,i
-        ij = ij +1
-        do k = 1,ndist
-         h(ij) = h(ij) + dB(k,j,i) * gint(k)
-        enddo
-       enddo
-      enddo
-
-      ! reuse dB as scratch 
-      dB(:,:,1)=0.d0
-      do j = 1,3*natoms
-       kl = 0
-       do k = 1,ndist
-        do l = 1,k-1
-         kl = kl+1
-         dB(k,j,1) = dB(k,j,1) + hint(kl) * B(l,j)
-         dB(l,j,1) = dB(l,j,1) + hint(kl) * B(k,j)
-        enddo
-        kl = kl+1
-        dB(k,j,1) = dB(k,j,1) + hint(kl) * B(k,j)
-       enddo
-      enddo
-
-      ij = 0
-      do i = 1,3*natoms
-       do j = 1,i
-        ij = ij + 1
-        do k = 1,ndist
-         h(ij) = h(ij) + B(k,i) * dB(k,j,1)
-        enddo
-       enddo
-      enddo
-
-     end if
 
 !----------------------------------------------------------------------!
      return
