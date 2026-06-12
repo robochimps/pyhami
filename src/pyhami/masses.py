@@ -3,7 +3,9 @@
 All values are the atomic mass of the most abundant stable isotope in amu,
 taken from the 2020 AME (Atomic Mass Evaluation).
 """
+import re
 from enum import Enum
+from mendeleev import element
 
 import numpy as np
 
@@ -45,3 +47,35 @@ def molecular_masses(molecule) -> np.ndarray:
         Atomic masses in amu.
     """
     return np.array([_MASSES[atom] for atom in molecule])
+
+
+def atom_masses(atom_labels):
+    return np.array([_atom_mass(atom) for atom in atom_labels])
+
+
+def _atom_mass(atom_label: str) -> float:
+    match = re.match(r"^([A-Z][a-z]*)(\d*)$", atom_label)
+    if not match:
+        raise ValueError(f"Invalid atom label: {atom_label}")
+
+    symbol, mass_number = match.groups()
+    el = element(symbol)
+
+    if mass_number:
+        # specific isotope
+        mass_number = int(mass_number)
+
+        for iso in el.isotopes:
+            if iso.mass_number == mass_number:
+                return iso.mass
+
+        raise ValueError(f"No isotope {symbol}{mass_number} found")
+
+    else:
+        # no specific isotope
+        main_iso = max(
+            (iso for iso in el.isotopes if iso.abundance is not None),
+            key=lambda iso: iso.abundance,
+        )
+
+        return main_iso.mass
