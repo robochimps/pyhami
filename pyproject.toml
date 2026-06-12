@@ -8,19 +8,14 @@ version = "0.0.3"
 description = "A python package for differentiable molecular kinetic and potential energy operators"
 readme = "README.md"
 requires-python = ">=3.8"
-license = {file = "LICENSE.txt"}
+license = { file = "LICENSE.txt" }
 authors = [
-  {name = "Yahya Saleh", email = "yahya.saleh@robochimps.com"},
-  {name = "Andrey Yachmenev", email = "andrey.yachmenev@robochimps.com"},
-  {name = "Alvaró Fernandez Corral", email = "alvaro.corral@robochimps.com"},
-  {name = "Emil Vogt", email = "emil.vogt@robochimps.com"},
+  { name = "Yahya Saleh", email = "yahya.saleh@robochimps.com" },
+  { name = "Andrey Yachmenev", email = "andrey.yachmenev@robochimps.com" },
+  { name = "Alvaró Fernandez Corral", email = "alvaro.corral@robochimps.com" },
+  { name = "Emil Vogt", email = "emil.vogt@robochimps.com" },
 ]
-dependencies = [
-    "numpy",
-    "jax",
-    "joblib",
-    "huggingface_hub",
-]
+dependencies = ["numpy", "jax", "joblib", "huggingface_hub", "mendeleev"]
 
 [[project.maintainers]]
 name = "RoboChimps developers"
@@ -30,7 +25,12 @@ email = "yahya.saleh@robochimps.com"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pyhami = ["build/*.so", "build/*.dylib", "molecules/**/params/**/*", "molecules/**/params/*"]
+pyhami = [
+  "build/*.so",
+  "build/*.dylib",
+  "molecules/**/params/**/*",
+  "molecules/**/params/*",
+]
 
 # ── cibuildwheel ─────────────────────────────────────────────────────────────
 # Run with:  python -m cibuildwheel --platform macos
@@ -53,7 +53,7 @@ skip = "*-musllinux*"
 # Pass the tool-path env vars into the isolated build environment.
 # cibuildwheel sets these from the outer shell environment on macOS
 # (no container isolation), so exporting them in the workflow is enough.
-environment = {LLVM_BIN = "$LLVM_BIN", FLANG_BIN = "$FLANG_BIN", ENZYME_SO = "$ENZYME_SO", FORTRAN_RT = "$FORTRAN_RT"}
+environment = { LLVM_BIN = "$LLVM_BIN", FLANG_BIN = "$FLANG_BIN", ENZYME_SO = "$ENZYME_SO", FORTRAN_RT = "$FORTRAN_RT" }
 
 # Run the test suite after each wheel is built.
 test-requires = ["pytest"]
