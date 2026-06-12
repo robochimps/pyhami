@@ -1,4 +1,4 @@
-subroutine poten_ch3f_hl(local, f)
+subroutine poten(local, f)
   implicit none
 
   double precision, intent(in) :: local(9)
@@ -4105,7 +4105,7 @@ subroutine poten_ch3f_hl(local, f)
 
   f = vtot
 
-end subroutine poten_ch3f_hl
+end subroutine poten
 
   subroutine ML_symmetry_transformation_XY3(ioper,src,dst)
     implicit none
