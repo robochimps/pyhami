@@ -4061,8 +4061,8 @@ subroutine poten(local, f)
     1 &
   /), (/9,parmax/))
 
-  integer ipar, ioper
-  double precision y(9), xi(9), term(6), vtot, r0e, r1e, betae, a0, b0, tau12, tau13, tau23, deg, pi
+  integer ipar, ioper, icoo
+  double precision y(9), xi(9), term(6), vtot, r0e, r1e, betae, a0, b0, tau12, tau13, tau23, deg, pi, prod
 
   pi = 4.0d0 * datan2(1.0d0,1.0d0)
 
@@ -4092,11 +4092,17 @@ subroutine poten(local, f)
   do ipar = 6, parmax
 
       do ioper =1,6
-       !
-       call ML_symmetry_transformation_XY3(ioper,y,xi)
-       !
-       term(ioper) = product(xi(1:9)**par_ind(1:9,ipar))
-       !
+
+        call ML_symmetry_transformation_XY3(ioper,y,xi)
+
+        prod = 1.0d0
+
+        do icoo = 1, 9
+            prod = prod * xi(icoo)**par_ind(icoo, ipar)
+        end do
+
+        term(ioper) = prod 
+
       enddo   
 
       vtot = vtot + par(ipar)*(term(1) + term(2) + term(3) + term(4) + term(5) + term(6))
