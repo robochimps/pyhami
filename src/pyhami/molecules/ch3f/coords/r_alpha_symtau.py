@@ -9,15 +9,15 @@ class RAlphaSymTau(CoordinateSystem):
     2. r1
     3. r2
     4. r3
-    5. beta1
-    6. beta2
-    7. beta3
+    5. alpha1
+    6. alpha2
+    7. alpha3
     8. stau1 = (2 tau1 - tau2 - tau3) / sqrt(6)
     9. stau2 = (tau2 - tau3) / sqrt(2)
 
     Here,
     - r0, r1, r2, r3 - CF, CH1, CH2, CH3 bond stretches,
-    - beta1, beta2, beta3 - H1CF, H2CF, H3CF angle bends,
+    - alpha1, alpha2, alpha3 - H1CF, H2CF, H3CF angle bends,
     - tau1, tau2, tau3 - H2CH3, H1CH3, H2CH3 angle bends projected on a plane perpendicular to CF.
     """
 
