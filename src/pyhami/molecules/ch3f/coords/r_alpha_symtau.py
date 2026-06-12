@@ -1,5 +1,7 @@
-from pyhami.core.coords import CoordinateSystem
 import jax.numpy as jnp
+
+from pyhami.core.coords import CoordinateSystem
+
 
 class RAlphaSymTau(CoordinateSystem):
     """Valence internal coordinates for CH3F-type molecule:
@@ -18,7 +20,18 @@ class RAlphaSymTau(CoordinateSystem):
     - beta1, beta2, beta3 - H1CF, H2CF, H3CF angle bends,
     - tau1, tau2, tau3 - H2CH3, H1CH3, H2CH3 angle bends projected on a plane perpendicular to CF.
     """
-    units = ("angstrom", "angstrom", "angstrom", "angstrom", "radian", "radian", "radian", "radian", "radian")
+
+    units = (
+        "angstrom",
+        "angstrom",
+        "angstrom",
+        "angstrom",
+        "radian",
+        "radian",
+        "radian",
+        "radian",
+        "radian",
+    )
 
     def to_cartesian(self, q):
         """Internal coords q → Cartesian (natoms, 3) in CoM frame [Å]."""
