@@ -70,3 +70,5 @@ cython_debug/
 celerybeat-schedule
 celerybeat.pid
 /site
+
+.python-version
