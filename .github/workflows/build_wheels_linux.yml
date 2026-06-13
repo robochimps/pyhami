@@ -123,9 +123,10 @@ jobs:
           miss=0
           for a in libpes_*.so; do
             case "$a" in libpes_ffi_*) continue ;; esac   # skip Part B libs
-            mol=${a#libpes_}; mol=${mol%.so}
-            if [ ! -f "libpes_ffi_${mol}.so" ]; then
-              echo "MISSING Part B library: libpes_ffi_${mol}.so"; miss=1
+            # tag is <mol>_<surface>; each Part A lib must have a Part B partner
+            tag=${a#libpes_}; tag=${tag%.so}
+            if [ ! -f "libpes_ffi_${tag}.so" ]; then
+              echo "MISSING Part B library: libpes_ffi_${tag}.so"; miss=1
             fi
           done
           [ "$miss" -eq 0 ] || { echo "Part B (XLA FFI) libraries missing — build incomplete."; exit 1; }
@@ -179,7 +180,7 @@ jobs:
           source test_env/bin/activate
           pip install wheelhouse/*.whl
 
-      # Construct each Fortran backend (this loads its libpes_ffi_<mol> via the
+      # Construct each Fortran backend (this loads its libpes_ffi_<mol>_<surface> via the
       # XLA FFI) and evaluate it — verifies Part B is present and works.
       - name: Smoke-test Fortran backends (FFI libraries load + evaluate)
         run: |
