@@ -35,6 +35,8 @@ Other platforms are not yet supported.
 | H₂S | `Tyuterev` | Tyuterev et al. (Fortran) |
 | HCN | `HarrisFortran` | Harris et al. (Fortran) |
 | NH₃ | `Polyansky` | Polyansky et al. (Fortran) |
+| CH₃F | `OwensPCCP21Fortran` | Owens et al. (Fortran) |
+| HCOOH | `TewJPCA120Fortran` | Tew & Mizukami (Fortran) |
 
 ## Examples
 
