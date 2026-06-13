@@ -4,8 +4,9 @@
 # Builds shared libraries for ALL Fortran PESs in pyhami.
 # Run from the repo root:
 #
-#   bash build_all.sh          # build everything
-#   bash build_all.sh h2s      # build one molecule
+#   bash build_all.sh                 # build every surface of every molecule
+#   bash build_all.sh h2s             # build every surface of one molecule
+#   bash build_all.sh h2s:tyuterev    # build one specific surface
 #
 # Every molecule is built from a committed, Enzyme-clean source exposing the
 # unified ABI `subroutine poten(x, f)` (x in Å/rad, f in cm^-1), via the single
@@ -36,20 +37,21 @@
 # ── Output ────────────────────────────────────────────────────────────────────
 # Compiled libraries land in src/pyhami/build/ so they are bundled into the
 # wheel by setuptools package-data.  This directory is gitignored.  For each
-# molecule <mol> two libraries are produced, with uniform names:
+# surface <mol>/<surface> two libraries are produced, with uniform names:
 #
-#   src/pyhami/build/libpes_<mol>.{dylib,so}        (Part A: PES + Enzyme grad)
-#   src/pyhami/build/libpes_ffi_<mol>.{dylib,so}    (Part B: XLA FFI bridge)
+#   src/pyhami/build/libpes_<mol>_<surface>.{dylib,so}      (Part A: PES + Enzyme grad)
+#   src/pyhami/build/libpes_ffi_<mol>_<surface>.{dylib,so}  (Part B: XLA FFI bridge)
 #
 # ── Optional env vars ─────────────────────────────────────────────────────────
 #   SKIP_FFI=1   — build libpes_<mol> only; skip XLA FFI bridges (Part B)
 #
 # ── Targets ──────────────────────────────────────────────────────────────────
-#   bash build_all.sh [all | <mol>]   (default: all)
+#   bash build_all.sh [all | <mol> | <mol>:<surface>]   (default: all)
 #
-# Molecules are auto-discovered: any molecules/<mol>/pes/*.{f,f90} source
-# exposing `subroutine poten(x, f)` is built.  No per-molecule edits to this
-# script are needed to add a surface.
+# Surfaces are auto-discovered: every molecules/<mol>/pes/*.{f,f90} source is
+# built as its own surface, and every molecules/<mol>/pes/<surface>/ directory
+# of Fortran sources is built as one multi-file surface.  Each exposes
+# `subroutine poten(x, f)`.  No per-surface edits to this script are needed.
 
 set -euo pipefail
 
@@ -96,35 +98,29 @@ JAX_INCLUDE="${JAX_INCLUDE:-$(python3 -c \
      print(pathlib.Path(jaxlib.__file__).parent / 'include')" 2>/dev/null || echo "")}"
 
 # ════════════════════════════════════════════════════════════════════════════
-#  build_pes <molecule>
+#  build_surface <molecule> <surface> <source...>
 #
-#  Generic, data-free builder — identical for every molecule.  Given a molecule
-#  directory name it:
-#    • discovers the Fortran source(s) at molecules/<mol>/pes/*.{f,f90}
-#      (fixed-form .f and free-form .f90 are auto-detected by extension);
-#    • compiles them, links the generic Enzyme bridge (bridge/enzyme_bridge.c),
+#  Generic, data-free builder — identical for every surface.  Given a molecule
+#  name, a surface name and one or more Fortran sources it:
+#    • compiles the source(s) (fixed-form .f and free-form .f90 auto-detected by
+#      extension; for a multi-file surface the files are compiled in sorted
+#      order, so name them modules-first);
+#    • compiles and links the generic Enzyme bridge (bridge/enzyme_bridge.c),
 #      runs the Enzyme AD pass, then links the generic XLA FFI bridge
 #      (bridge/ffi_bridge.cpp);
-#    • produces libpes_<mol>.{so,dylib} and libpes_ffi_<mol>.{so,dylib}.
+#    • produces libpes_<mol>_<surface>.{so,dylib} and
+#      libpes_ffi_<mol>_<surface>.{so,dylib}.
 #
-#  Every surface exposes the unified ABI `subroutine poten(x, f)` and ships as a
-#  single self-contained source (concatenate any module dependencies into it —
-#  see nh3/pes/polyansky.f90).
+#  Every surface exposes the unified ABI `subroutine poten(x, f)`.
 # ════════════════════════════════════════════════════════════════════════════
 
-build_pes() {
-    local MOL="$1"
-    local LABEL; LABEL=$(echo "$MOL" | tr '[:lower:]' '[:upper:]')
-    local LIB_PES="libpes_${MOL}"
-    local LIB_FFI="libpes_ffi_${MOL}"
-    local PES_DIR="${SRC_DIR}/${MOL}/pes"
-
-    # Discover Fortran sources (.f = fixed-form, .f90 = free-form; order preserved).
-    local SOURCES=() s
-    for s in "${PES_DIR}"/*.f "${PES_DIR}"/*.f90; do
-        [[ -e "$s" ]] && SOURCES+=("$s")
-    done
-    [[ ${#SOURCES[@]} -gt 0 ]] || { echo "ERROR: no *.{f,f90} source in ${PES_DIR}"; exit 1; }
+build_surface() {
+    local MOL="$1"; local SURF="$2"; shift 2
+    local SOURCES=("$@")
+    local LABEL; LABEL=$(echo "${MOL}/${SURF}" | tr '[:lower:]' '[:upper:]')
+    local TAG="${MOL}_${SURF}"
+    local LIB_PES="libpes_${TAG}"
+    local LIB_FFI="libpes_ffi_${TAG}"
 
     echo ""
     echo "════════════════════════════════════════════════════════════════"
@@ -148,24 +144,24 @@ build_pes() {
     echo ""
     echo "── Part A: ${LIB_PES}.${LIBEXT} ────────────────────────────────"
 
-    local BCS=() idx=0
+    local BCS=() idx=0 s
     for s in "${SOURCES[@]}"; do
         idx=$((idx + 1))
         echo "[A${idx}] Compiling $(basename "$s")"
         # shellcheck disable=SC2086
-        "$FLANG" $IR_FLAGS $MOD_FLAGS "$s" -o "${BUILD_DIR}/${MOL}_src${idx}.bc"
-        BCS+=("${BUILD_DIR}/${MOL}_src${idx}.bc")
+        "$FLANG" $IR_FLAGS $MOD_FLAGS "$s" -o "${BUILD_DIR}/${TAG}_src${idx}.bc"
+        BCS+=("${BUILD_DIR}/${TAG}_src${idx}.bc")
     done
 
     echo "[A$((idx + 1))] Compiling generic C Enzyme bridge..."
-    "$CLANG" $IR_FLAGS "${BRIDGE_DIR}/enzyme_bridge.c" -o "${BUILD_DIR}/${MOL}_bridge.bc"
+    "$CLANG" $IR_FLAGS "${BRIDGE_DIR}/enzyme_bridge.c" -o "${BUILD_DIR}/${TAG}_bridge.bc"
 
     echo "[link] Linking IR modules..."
-    "$LLVM_LINK" "${BCS[@]}" "${BUILD_DIR}/${MOL}_bridge.bc" -o "${BUILD_DIR}/combined_${MOL}.bc"
+    "$LLVM_LINK" "${BCS[@]}" "${BUILD_DIR}/${TAG}_bridge.bc" -o "${BUILD_DIR}/combined_${TAG}.bc"
 
     echo "[enzyme] Running Enzyme differentiation pass..."
     "$OPT" --load-pass-plugin="$ENZYME_SO" -passes=enzyme \
-        "${BUILD_DIR}/combined_${MOL}.bc" -o "${BUILD_DIR}/combined_${MOL}_enzyme.bc"
+        "${BUILD_DIR}/combined_${TAG}.bc" -o "${BUILD_DIR}/combined_${TAG}_enzyme.bc"
 
     echo "[lib] Compiling to shared library..."
     local SDK; SDK=$(xcrun --show-sdk-path 2>/dev/null || echo "")
@@ -178,7 +174,7 @@ build_pes() {
     fi
     "$CLANG" -O2 -shared -fPIC $DEAD_STRIP_FLAG $INSTALL_NAME_FLAG \
         ${SDK:+-isysroot "$SDK"} \
-        "${BUILD_DIR}/combined_${MOL}_enzyme.bc" \
+        "${BUILD_DIR}/combined_${TAG}_enzyme.bc" \
         ${FORTRAN_RT:+"$FORTRAN_RT"} \
         -o "${BUILD_DIR}/${LIB_PES}.${LIBEXT}"
     echo "✓  Part A done: ${BUILD_DIR}/${LIB_PES}.${LIBEXT}"
@@ -207,46 +203,110 @@ build_pes() {
 }
 
 # ════════════════════════════════════════════════════════════════════════════
-#  Auto-discovery — any molecule with a Fortran source is buildable, with no
-#  per-molecule configuration.  A molecule qualifies when it has at least one
-#  molecules/<mol>/pes/*.{f,f90} source exposing `subroutine poten(x, f)`.
+#  Discovery
+#
+#  • discover_molecules  — every molecule with at least one Fortran source,
+#    whether a top-level pes/*.{f,f90} file or a pes/<surface>/ subdirectory.
+#  • discover_surfaces <mol> — emits one TAB-separated line per surface:
+#        <surface>\t<space-separated source paths>
+#    A top-level pes/<surface>.{f,f90} is a single-file surface; a
+#    pes/<surface>/ subdirectory containing Fortran sources is one multi-file
+#    surface built as a unit.
 # ════════════════════════════════════════════════════════════════════════════
 
 discover_molecules() {
-    local d mol s found
+    local d mol s sub found
     for d in "${SRC_DIR}"/*/; do
         mol=$(basename "$d")
         found=0
         for s in "${d}pes/"*.f "${d}pes/"*.f90; do
             [[ -e "$s" ]] && found=1
         done
+        for sub in "${d}pes/"*/; do
+            [[ -d "$sub" ]] || continue
+            for s in "${sub}"*.f "${sub}"*.f90; do
+                [[ -e "$s" ]] && found=1
+            done
+        done
         [[ $found -eq 1 ]] && printf '%s\n' "$mol"
+    done
+}
+
+discover_surfaces() {
+    local mol="$1"
+    local pes="${SRC_DIR}/${mol}/pes"
+    local s surf d srcs
+    # single-file surfaces (top-level sources)
+    for s in "${pes}"/*.f "${pes}"/*.f90; do
+        [[ -e "$s" ]] || continue
+        surf=$(basename "$s"); surf="${surf%.*}"
+        printf '%s\t%s\n' "$surf" "$s"
+    done
+    # multi-file surfaces (one per subdirectory containing Fortran sources)
+    for d in "${pes}"/*/; do
+        [[ -d "$d" ]] || continue
+        srcs=()
+        for s in "${d}"*.f "${d}"*.f90; do
+            [[ -e "$s" ]] && srcs+=("$s")
+        done
+        [[ ${#srcs[@]} -gt 0 ]] || continue
+        surf=$(basename "$d")
+        printf '%s\t%s\n' "$surf" "${srcs[*]}"
     done
 }
 
 # ════════════════════════════════════════════════════════════════════════════
 #  Entry point
+#
+#  Targets:
+#     bash build_all.sh                 # build every surface of every molecule
+#     bash build_all.sh <mol>           # build every surface of one molecule
+#     bash build_all.sh <mol>:<surface> # build one specific surface
 # ════════════════════════════════════════════════════════════════════════════
 
 TARGET="${1:-all}"
 
-MOLS=()
+# JOBS entries are TAB-separated: "<mol>\t<surface>\t<space-separated sources>"
+JOBS=()
+
+collect_mol() {
+    local mol="$1" surf srcs
+    while IFS=$'\t' read -r surf srcs; do
+        [[ -n "$surf" ]] && JOBS+=("${mol}"$'\t'"${surf}"$'\t'"${srcs}")
+    done < <(discover_surfaces "$mol")
+}
+
 if [[ "$TARGET" == "all" ]]; then
+    MOLS=()
     while IFS= read -r m; do MOLS+=("$m"); done < <(discover_molecules)
     [[ ${#MOLS[@]} -gt 0 ]] || { echo "ERROR: no Fortran PES sources (molecules/*/pes/*.{f,f90}) found."; exit 1; }
-    echo "Discovered Fortran PESs: ${MOLS[*]}"
+    for m in "${MOLS[@]}"; do collect_mol "$m"; done
+    echo "Discovered Fortran PES surfaces:"
+    for j in "${JOBS[@]}"; do IFS=$'\t' read -r mol surf srcs <<< "$j"; echo "    ${mol}/${surf}"; done
+elif [[ "$TARGET" == *:* ]]; then
+    mol=$(echo "${TARGET%%:*}" | tr '[:upper:]' '[:lower:]')
+    want="${TARGET#*:}"
+    while IFS=$'\t' read -r surf srcs; do
+        [[ "$surf" == "$want" ]] && JOBS+=("${mol}"$'\t'"${surf}"$'\t'"${srcs}")
+    done < <(discover_surfaces "$mol")
+    [[ ${#JOBS[@]} -gt 0 ]] || { echo "ERROR: surface '${want}' not found for molecule '${mol}'."; exit 1; }
 else
-    MOLS=("$(echo "$TARGET" | tr '[:upper:]' '[:lower:]')")
+    mol=$(echo "$TARGET" | tr '[:upper:]' '[:lower:]')
+    collect_mol "$mol"
+    [[ ${#JOBS[@]} -gt 0 ]] || { echo "ERROR: no Fortran PES sources for molecule '${mol}'."; exit 1; }
 fi
 
-for m in "${MOLS[@]}"; do
-    build_pes "$m"
+for j in "${JOBS[@]}"; do
+    IFS=$'\t' read -r mol surf srcs <<< "$j"
+    # shellcheck disable=SC2086
+    build_surface "$mol" "$surf" $srcs
 done
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
 echo "  Build complete — libraries in ${BUILD_DIR}/"
-for m in "${MOLS[@]}"; do
-    echo "    ${m}:  libpes_${m}.${LIBEXT}   libpes_ffi_${m}.${LIBEXT}"
+for j in "${JOBS[@]}"; do
+    IFS=$'\t' read -r mol surf srcs <<< "$j"
+    echo "    ${mol}/${surf}:  libpes_${mol}_${surf}.${LIBEXT}   libpes_ffi_${mol}_${surf}.${LIBEXT}"
 done
 echo "════════════════════════════════════════════════════════════════"
