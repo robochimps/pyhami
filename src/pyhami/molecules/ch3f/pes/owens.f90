@@ -1,3 +1,7 @@
+! PES for methyl fluoride (CH3F) from A. Owens, et al., Phys. Chem. Chem. Phys. 21, 3496 (2019).
+! Reference: https://doi.org/10.1039/C8CP01721B
+! Input coordinates local(9) are valence (r/alpha/sym-tau) coordinates;
+! see ../coords/r_alpha_symtau.py.  Returns the potential energy f in cm^-1.
 subroutine poten(local, f)
   implicit none
 
