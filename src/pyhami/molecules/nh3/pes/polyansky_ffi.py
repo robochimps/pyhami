@@ -43,7 +43,7 @@ Under :func:`jax.vmap` the handler uses ``vmap_method="broadcast_all"``:
 JAX prepends the batch dimension and routes the full ``(N, 6)`` array to
 the C batch loop in a single XLA dispatch.
 
-Requires ``pyhami/build/libpes_ffi_nh3.{dylib,so}`` built by
+Requires ``pyhami/build/libpes_ffi_nh3_polyansky.{dylib,so}`` built by
 ``build_all.sh``.
 """
 
@@ -61,10 +61,10 @@ from pyhami.molecules.nh3.coords import X3YCoords
 # Degrees of freedom for NH3 MORBID coords: r1, r2, r3, s4, s5, tau
 _DOF = 6
 
-# libpes_ffi_nh3 sits in pyhami/build/ — three directory levels up from here
+# libpes_ffi_nh3_polyansky sits in pyhami/build/ — three directory levels up from here
 #   polyansky_ffi.py -> pes/ -> nh3/ -> molecules/ -> pyhami/ -> (repo root)/build/
 _LIBEXT  = "dylib" if platform.system() == "Darwin" else "so"
-_LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_nh3.{_LIBEXT}"
+_LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_nh3_polyansky.{_LIBEXT}"
 
 # sqrt constants used in MORBID -> angles conversion
 _SQRT2 = 2.0 ** 0.5
@@ -99,7 +99,7 @@ class PolyanskiFortran(FortranPES):
     Raises
     ------
     ImportError
-        If ``libpes_ffi_nh3.{dylib,so}`` is not found in ``pyhami/build/``.
+        If ``libpes_ffi_nh3_polyansky.{dylib,so}`` is not found in ``pyhami/build/``.
         Run ``cd pyhami && bash build_all.sh nh3`` to build it.
     """
 
@@ -108,7 +108,7 @@ class PolyanskiFortran(FortranPES):
     def __init__(self, coord_system: X3YCoords) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
-                f"libpes_ffi_nh3.{_LIBEXT} not found at {_LIBPATH}.\n"
+                f"libpes_ffi_nh3_polyansky.{_LIBEXT} not found at {_LIBPATH}.\n"
                 "Run:  cd pyhami && bash build_all.sh nh3"
             )
         super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)

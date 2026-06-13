@@ -1,5 +1,4 @@
-! PES for formic acid (HCOOH) from D. Tew, W. Mizukami, J. Phys. Chem. A 120, 9815 (2016).
-! Reference: https://doi.org/10.1021/acs.jpca.6b09952
+! PES for formic acid (HCOOH) from D. Tew, W. Mizukami, J. Phys. Chem. A 120, 9815 (2016)
 ! Input coordinates x(15) are Cartesian coordinates in angstrom,
 ! ordered as
 !
