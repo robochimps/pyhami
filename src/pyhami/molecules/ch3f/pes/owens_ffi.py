@@ -7,7 +7,7 @@ _DOF = 9
 _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
 _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_ch3f_owens.{_LIBEXT}"
 
-class OwensPCCP21Fortran(FortranPES):
+class OwensFortran(FortranPES):
     """CH3F (methyl fluoride) Owens et al. (2019) PES — Fortran/Enzyme/FFI backend.
 
     Valence-coordinate surface dispatched through Enzyme-differentiated Fortran
