@@ -498,7 +498,7 @@ def _symmetry_transform(y):
     return jnp.concatenate([y_1_7, y_8_9], axis=1)
 
 
-class OwensPCCP21(PES):
+class Owens(PES):
     """CH3F (methyl fluoride) Owens et al. (2019) PES — JAX-native implementation.
 
     Valence-coordinate surface.
