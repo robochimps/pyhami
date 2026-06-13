@@ -15,6 +15,7 @@ class Atom(Enum):
     C  = "C"
     N  = "N"
     O  = "O"
+    F  = "F"
     S  = "S"
     P  = "P"
     Si = "Si"
@@ -26,6 +27,7 @@ _MASSES = {
     Atom.C:  12.0,
     Atom.N:  14.0030740048,
     Atom.O:  15.99491461956,
+    Atom.F:  18.99840316273,
     Atom.S:  32.9714589099,
     Atom.P:  30.97376163,
     Atom.Si: 27.9769265325,
