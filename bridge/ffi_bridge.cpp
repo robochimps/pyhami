@@ -30,7 +30,7 @@
  *
  * Build (see build_all.sh Part B):
  *   clang++ -O2 -shared -fPIC -std=c++17 -I<jaxlib>/include \
- *       ffi_bridge.cpp -lpes_<mol> -o libpes_ffi_<mol>.{dylib,so}
+ *       ffi_bridge.cpp -lpes_<mol>_<surface> -o libpes_ffi_<mol>_<surface>.{dylib,so}
  */
 
 #include "xla/ffi/api/ffi.h"
@@ -38,7 +38,7 @@
 namespace ffi = xla::ffi;
 
 // ── Forward declarations ───────────────────────────────────────────────────
-// Symbols live in libpes_<mol>.{dylib,so} (built by build_all.sh Part A).
+// Symbols live in libpes_<mol>_<surface>.{dylib,so} (built by build_all.sh Part A).
 
 extern "C" {
     void poten_batch(int n, int dof, double *coords, double *energies);

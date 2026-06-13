@@ -27,7 +27,7 @@ Under :func:`jax.vmap` the handler uses ``vmap_method="broadcast_all"``:
 JAX prepends the batch dimension and routes the full ``(N, 3)`` array to the
 C batch loop in a single XLA dispatch.
 
-Requires ``pyhami/build/libpes_ffi_hcn.{dylib,so}`` built by
+Requires ``pyhami/build/libpes_ffi_hcn_harris.{dylib,so}`` built by
 ``build_all.sh``.
 """
 
@@ -42,10 +42,10 @@ from pyhami.molecules.hcn.coords import JacobiCoords
 # Degrees of freedom for HCN Jacobi coords: r, R, gamma
 _DOF = 3
 
-# libpes_ffi_hcn sits in pyhami/build/ — three directory levels up from here
+# libpes_ffi_hcn_harris sits in pyhami/build/ — three directory levels up from here
 #   harris_ffi.py → pes/ → hcn/ → molecules/ → pyhami/ → (repo root)/build/
 _LIBEXT  = "dylib" if platform.system() == "Darwin" else "so"
-_LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_hcn.{_LIBEXT}"
+_LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_hcn_harris.{_LIBEXT}"
 
 
 class HarrisFortran(FortranPES):
@@ -74,7 +74,7 @@ class HarrisFortran(FortranPES):
     Raises
     ------
     ImportError
-        If ``libpes_ffi_hcn.{dylib,so}`` is not found in ``pyhami/build/``.
+        If ``libpes_ffi_hcn_harris.{dylib,so}`` is not found in ``pyhami/build/``.
         Run ``cd pyhami && bash build_all.sh`` to build it.
     """
 
@@ -83,7 +83,7 @@ class HarrisFortran(FortranPES):
     def __init__(self, coord_system: JacobiCoords) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
-                f"libpes_ffi_hcn.{_LIBEXT} not found at {_LIBPATH}.\n"
+                f"libpes_ffi_hcn_harris.{_LIBEXT} not found at {_LIBPATH}.\n"
                 "Run:  cd pyhami && bash build_all.sh"
             )
         super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)

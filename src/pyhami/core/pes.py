@@ -157,7 +157,7 @@ class FortranPES(PES):
     coord_system : CoordinateSystem
         Passed to :class:`PES` for type validation.
     lib_path : path-like
-        Path to ``libpes_ffi.{dylib,so}`` (built by ``build_all.sh``).
+        Path to ``libpes_ffi_<mol>_<surface>.{dylib,so}`` (built by ``build_all.sh``).
     dof : int
         Number of internal degrees of freedom.
     """

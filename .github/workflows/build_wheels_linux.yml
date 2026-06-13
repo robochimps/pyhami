@@ -120,14 +120,18 @@ jobs:
         run: |
           cd src/pyhami/build
           echo "=== built libraries ==="; ls -lh
-          miss=0
+          shopt -s nullglob
+          miss=0; nA=0
           for a in libpes_*.so; do
             case "$a" in libpes_ffi_*) continue ;; esac   # skip Part B libs
-            mol=${a#libpes_}; mol=${mol%.so}
-            if [ ! -f "libpes_ffi_${mol}.so" ]; then
-              echo "MISSING Part B library: libpes_ffi_${mol}.so"; miss=1
+            nA=$((nA+1))
+            # tag is <mol>_<surface>; each Part A lib must have a Part B partner
+            tag=${a#libpes_}; tag=${tag%.so}
+            if [ ! -f "libpes_ffi_${tag}.so" ]; then
+              echo "MISSING Part B library: libpes_ffi_${tag}.so"; miss=1
             fi
           done
+          [ "$nA" -gt 0 ] || { echo "No Part A libraries (libpes_<mol>_<surface>.so) were built — build produced nothing."; exit 1; }
           [ "$miss" -eq 0 ] || { echo "Part B (XLA FFI) libraries missing — build incomplete."; exit 1; }
 
       - name: Build wheel (package pre-compiled artifacts)
@@ -179,7 +183,7 @@ jobs:
           source test_env/bin/activate
           pip install wheelhouse/*.whl
 
-      # Construct each Fortran backend (this loads its libpes_ffi_<mol> via the
+      # Construct each Fortran backend (this loads its libpes_ffi_<mol>_<surface> via the
       # XLA FFI) and evaluate it — verifies Part B is present and works.
       - name: Smoke-test Fortran backends (FFI libraries load + evaluate)
         run: |
@@ -207,6 +211,26 @@ jobs:
           from pyhami.molecules.nh3.pes import PolyanskiFortran
           pes = PolyanskiFortran(X3YCoords(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])))
           print('NH3 Fortran:', float(pes(jnp.array([1.012, 1.012, 1.012, 0.0, 0.0, 0.0]))))
+          "
+          python -c "
+          import jax.numpy as jnp
+          from pyhami.masses import molecular_masses, Atom
+          from pyhami.molecules.ch3f.coords import RAlphaSymTau
+          from pyhami.molecules.ch3f.pes import OwensFortran
+          pes = OwensFortran(RAlphaSymTau(molecular_masses([Atom.C, Atom.H, Atom.H, Atom.H, Atom.F])))
+          q = jnp.array([1.381267, 1.086928, 1.086928, 1.086928, 1.89846, 1.89846, 1.89846, 0.0, 0.0])
+          print('CH3F Fortran:', float(pes(q)))
+          "
+          python -c "
+          import jax.numpy as jnp
+          from pyhami.masses import molecular_masses, Atom
+          from pyhami.molecules.hcooh.coords import Cartesian
+          from pyhami.molecules.hcooh.pes import TewFortran
+          pes = TewFortran(Cartesian(molecular_masses([Atom.C, Atom.H, Atom.O, Atom.O, Atom.H])))
+          q = jnp.array([0.4135438432, 0.0, 0.0990841188, 1.5052953939, 0.0, 0.0329901771,
+                         -0.2152558268, 0.0, 1.1196963142, -0.1216759225, 0.0, -1.1319495094,
+                         -1.0819397210, 0.0, -1.0183007056])
+          print('HCOOH Fortran:', float(pes(q)))
           "
 
   # Job 3: Publish to TestPyPI

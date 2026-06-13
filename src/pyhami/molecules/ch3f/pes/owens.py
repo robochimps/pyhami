@@ -498,7 +498,19 @@ def _symmetry_transform(y):
     return jnp.concatenate([y_1_7, y_8_9], axis=1)
 
 
-class OwensPCCP21(PES):
+class Owens(PES):
+    """CH3F (methyl fluoride) Owens et al. (2019) PES — JAX-native implementation.
+
+    Valence-coordinate surface.
+
+    Reference:
+        A. Owens, et al.,
+        Phys. Chem. Chem. Phys. 21, 3496 (2019).
+        https://doi.org/10.1039/C8CP01721B
+
+    Input: local — (9,) valence (r/alpha/sym-tau) coordinates [Å, rad].
+    Output: energy [cm⁻¹].
+    """
     _coord_system_type = RAlphaSymTau
 
     def __call__(self, q):

@@ -1,13 +1,19 @@
 """Static lint for pyhami Fortran PES sources — runs as part of the test suite.
 
 No compiler required.  For every ``src/pyhami/molecules/<mol>/pes/*.{f,f90}``
-this checks, *without building*, the mistakes that would otherwise only surface
-when the Enzyme/FFI toolchain runs in CI:
+(and every ``pes/<surface>/*.{f,f90}`` belonging to a multi-file surface) this
+checks, *without building*, the mistakes that would otherwise only surface when
+the Enzyme/FFI toolchain runs in CI:
 
-  • missing unified ABI            — each source must expose `subroutine poten(x, f)`
+  • missing unified ABI            — each *surface* must expose `subroutine poten(x, f)`
   • Enzyme-hostile constructs      — I/O, trim()/select case(trim(...)), stop
   • single-precision float literals — e.g. `1.5` or `1.5E0` instead of `1.5D0`
   • mutable global state           — common blocks / save (reported as warnings)
+
+The construct/float checks apply to *every* source file (module helpers
+included).  The ABI check is per *surface*: a single-file surface is its own
+source; a multi-file surface lives in ``pes/<surface>/`` and need only expose
+``poten`` from one of its files (the others are module helpers).
 
 Hard errors fail the test; warnings are printed but do not fail.  This lets
 contributors catch the common Fortran problems with a plain ``pytest`` run,
@@ -25,7 +31,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-PES_GLOBS = ("src/pyhami/molecules/*/pes/*.f", "src/pyhami/molecules/*/pes/*.f90")
+MOLECULES = REPO / "src" / "pyhami" / "molecules"
 
 # (regex, message) — matched against the code part of each non-comment line.
 ERROR_PATTERNS = [
@@ -54,13 +60,10 @@ def _code_part(line: str) -> str:
 
 
 def lint_file(path: Path) -> tuple[list[str], list[str]]:
-    """Return (errors, warnings) for a single Fortran source."""
+    """Return (errors, warnings) of Enzyme-hostile constructs in one source."""
     errors: list[str] = []
     warnings: list[str] = []
-    has_abi = False
     for n, raw in enumerate(path.read_text(errors="replace").splitlines(), 1):
-        if ABI_RE.match(raw):
-            has_abi = True
         code = _code_part(raw)
         if not code.strip():
             continue
@@ -75,28 +78,61 @@ def lint_file(path: Path) -> tuple[list[str], list[str]]:
                 f"{path.name}:{n}: float literal without D-notation "
                 f"(use 1.5D0, not 1.5/1.5E0) — silently truncates to single precision"
             )
-    if not has_abi:
-        errors.append(
-            f"{path.name}: no unified-ABI entry point `subroutine poten(x, f)` found"
-        )
     return errors, warnings
 
 
-FORTRAN_SOURCES = sorted({p for g in PES_GLOBS for p in REPO.glob(g)})
+def file_has_abi(path: Path) -> bool:
+    """True if the file exposes the unified ABI `subroutine poten(x, f)`."""
+    return any(ABI_RE.match(raw) for raw in path.read_text(errors="replace").splitlines())
+
+
+def discover_surfaces() -> dict[str, list[Path]]:
+    """Map ``<mol>/<surface>`` → list of Fortran sources.
+
+    Mirrors ``build_all.sh``: a top-level ``pes/<surface>.{f,f90}`` is a
+    single-file surface; a ``pes/<surface>/`` directory of Fortran sources is
+    one multi-file surface.
+    """
+    surfaces: dict[str, list[Path]] = {}
+    for pes in sorted(MOLECULES.glob("*/pes")):
+        if not pes.is_dir():
+            continue
+        mol = pes.parent.name
+        for s in sorted([*pes.glob("*.f"), *pes.glob("*.f90")]):
+            surfaces[f"{mol}/{s.stem}"] = [s]
+        for d in sorted(p for p in pes.iterdir() if p.is_dir()):
+            srcs = sorted([*d.glob("*.f"), *d.glob("*.f90")])
+            if srcs:
+                surfaces[f"{mol}/{d.name}"] = srcs
+    return surfaces
+
+
+SURFACES = discover_surfaces()
+FORTRAN_SOURCES = sorted({s for srcs in SURFACES.values() for s in srcs})
 
 
 @pytest.mark.parametrize("path", FORTRAN_SOURCES, ids=lambda p: p.name)
 def test_fortran_source_is_enzyme_clean(path: Path, capsys):
-    """Each Fortran PES source must expose the unified ABI and be Enzyme-clean."""
+    """Each Fortran source file must be free of Enzyme-hostile constructs."""
     errors, warnings = lint_file(path)
     for w in warnings:
         print(f"warning: {w}")
     assert not errors, "Fortran lint errors:\n  " + "\n  ".join(errors)
 
 
+@pytest.mark.parametrize("surface", sorted(SURFACES), ids=lambda s: s)
+def test_surface_exposes_unified_abi(surface: str):
+    """Each surface must expose `subroutine poten(x, f)` in one of its files."""
+    srcs = SURFACES[surface]
+    assert any(file_has_abi(s) for s in srcs), (
+        f"surface {surface!r} exposes no unified-ABI entry point "
+        f"`subroutine poten(x, f)` in any of: {[p.name for p in srcs]}"
+    )
+
+
 def test_at_least_one_fortran_source_found():
-    """Guard: the glob should actually be finding the PES sources."""
+    """Guard: discovery should actually be finding the PES sources."""
     assert FORTRAN_SOURCES, (
         "No Fortran PES sources found under src/pyhami/molecules/*/pes/ — "
-        "the lint glob may be wrong."
+        "the discovery logic may be wrong."
     )
