@@ -13,9 +13,8 @@ Named transformations
   ``coords/linear.py`` as ``LINEAR_A`` and ``LINEAR_B``.
 
 :class:`H2SIResNetTransformation` — trained iResNet normalising flow.
-  Parameters are loaded from ``params/iresnet_transf/params.json``
-  (joblib format); architecture from ``params/iresnet_transf/config.json``.
-  Requires the compiled ``_iresnet_h2s`` extension (``build_all.sh iresnet_h2s``).
+  Architecture and parameters are downloaded from the pinned HuggingFace
+  repository on first use and served from the local cache thereafter.
 """
 from .xyz import XYZCoords
 from .linear_opt import H2SLinearOptTransformation

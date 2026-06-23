@@ -1,26 +1,15 @@
 """H₂S iResNet coordinate transformation.
 
 :class:`H2SIResNetTransformation` subclasses
-:class:`~pyhami.core.coords.CoordinateTransformation` and provides two
-loading paths:
+:class:`~pyhami.core.coords.CoordinateTransformation` and loads the trained
+iResNet bijection from a pinned HuggingFace repository on first use.
+Subsequent calls are served from the local cache with zero network traffic.
 
-1. **Default** — downloads architecture and parameters from the pinned
-   HuggingFace repository on first use; subsequent calls are served from
-   the local cache with zero network traffic::
-
-       transf = H2SIResNetTransformation()
-
-2. **Compiled local module** (legacy) — uses the mypyc-compiled
-   ``_iresnet_h2s`` extension built by ``bash build_all.sh iresnet_h2s``
-   together with the bundled ``params/iresnet_transf/params.json``.
-   Activated automatically when the compiled extension is present.
-
-3. **Custom HuggingFace repo** — load from any repo / revision explicitly::
-
-       transf = H2SIResNetTransformation.from_pretrained(
-           "owner/repo",
-           trust_remote_code=True,
-       )
+The forward and inverse maps---together with the custom differentiation
+rule for the inverse (the inverse function theorem, applied so that the
+fixed-point iteration is never unrolled)---are defined in the model file
+hosted on the Hub and imported at runtime.  pyhami simply forwards calls to
+them, so no local custom-gradient code is required here.
 
 Usage
 -----
@@ -56,52 +45,6 @@ import jax.numpy as jnp
 from pyhami.core.coords import CoordinateTransformation
 
 # ---------------------------------------------------------------------------
-# Compiled module — optional, loaded at import time
-# ---------------------------------------------------------------------------
-
-try:
-    from pyhami.molecules.h2s.coords._iresnet_h2s import (   # type: ignore[import]
-        forward as _compiled_forward,
-        inverse as _compiled_inverse,
-    )
-    _COMPILED_AVAILABLE = True
-except (ImportError, OSError):
-    _compiled_forward = _compiled_inverse = None  # type: ignore[assignment]
-    _COMPILED_AVAILABLE = False
-
-
-# ---------------------------------------------------------------------------
-# IFT-wrapped inverse — custom JVP via the inverse function theorem
-#
-# Avoids differentiating through the 30-step fixed-point iteration by
-# using the inverse function theorem:  dg/dx̃ · v = J_f(r)⁻¹ · v
-# where r = g(x̃) and J_f is the Jacobian of the forward pass.
-#
-# _make_inverse_ift() builds this wrapper for any (fwd_fn, inv_fn) pair,
-# so both the compiled path and the HF-downloaded path get the same
-# memory-efficient derivative — the KEO G-matrix stays cheap regardless
-# of which loading path was used.
-# ---------------------------------------------------------------------------
-
-# Compiled-path IFT-wrapped inverse (module-level, used when _COMPILED_AVAILABLE is True)
-@jax.custom_jvp
-def _inverse_ift(params: object, q_tilde: jax.Array) -> jax.Array:
-    return _compiled_inverse(params, q_tilde)  # type: ignore[misc]
-
-
-@_inverse_ift.defjvp
-def _inverse_ift_jvp(
-    primals: tuple, tangents: tuple
-) -> tuple[jax.Array, jax.Array]:
-    params, q_tilde = primals
-    _dparams, v    = tangents
-    r  = _inverse_ift(params, q_tilde)
-    Jf = jax.jacrev(_compiled_forward, argnums=1)(params, r)
-    dr = jnp.linalg.solve(Jf, v)
-    return r, dr
-
-
-# ---------------------------------------------------------------------------
 # HuggingFace defaults — pinned to a specific commit so snapshot_download
 # serves from cache after the first use with zero network calls.
 # Update _DEFAULT_HF_REVISION when publishing a new model checkpoint, and
@@ -110,15 +53,6 @@ def _inverse_ift_jvp(
 
 _DEFAULT_HF_REPO     = "Robochimps/h2s-iresnet-valence"
 _DEFAULT_HF_REVISION = "709984d50c35fb5f9ada368a4b9772a0ce8c51a1"
-
-# ---------------------------------------------------------------------------
-# Bundled parameter path (legacy / compiled path)
-# ---------------------------------------------------------------------------
-
-_BUNDLED_PARAMS_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "params" / "iresnet_transf" / "params.json"
-)
 
 
 def _load_params_compat(joblib: object, path: Path) -> object:
@@ -187,9 +121,6 @@ class H2SIResNetTransformation(CoordinateTransformation):
         _fwd_fn: Callable | None = None,
         _inv_fn: Callable | None = None,
     ) -> None:
-        # _fwd_fn / _inv_fn are internal kwargs set by from_pretrained().
-        # External callers use only params_path (compiled path).
-
         try:
             import joblib as _joblib
         except ImportError as exc:
@@ -208,16 +139,6 @@ class H2SIResNetTransformation(CoordinateTransformation):
                     "Use from_pretrained() instead of calling __init__ directly."
                 )
             path = Path(params_path)
-            if not path.exists():
-                raise FileNotFoundError(
-                    f"iResNet parameter file not found: {path}"
-                )
-            self._params = _load_params_compat(_joblib, path)
-        elif _COMPILED_AVAILABLE:
-            # ── Compiled path (legacy, opt-in) ──────────────────────────────
-            self._fwd_fn = _compiled_forward
-            self._inv_fn = lambda params, q: _inverse_ift(params, q)
-            path = Path(params_path) if params_path is not None else _BUNDLED_PARAMS_PATH
             if not path.exists():
                 raise FileNotFoundError(
                     f"iResNet parameter file not found: {path}"
@@ -271,12 +192,11 @@ class H2SIResNetTransformation(CoordinateTransformation):
 
         Notes
         -----
-        Inversion uses a 30-step fixed-point iteration.
-        Derivatives are computed via the inverse function theorem —
-        a single forward pass followed by a 3×3 linear solve — rather
-        than unrolling the fixed-point.  This applies to both the compiled
-        and the HuggingFace loading paths, keeping ``keo.Gmat(q̃)``
-        memory-efficient in both cases.
+        Inversion uses a fixed-point iteration.  Its derivative is supplied
+        by the model file's own custom rule via the inverse function
+        theorem — a single forward pass followed by a 3×3 linear solve —
+        rather than unrolling the fixed-point, which keeps ``keo.Gmat(q̃)``
+        memory-efficient.
         """
         return self._inv_fn(self._params, q_tilde)
 
@@ -302,7 +222,7 @@ class H2SIResNetTransformation(CoordinateTransformation):
         ----------
         repo_id : str
             HuggingFace repository in ``"owner/repo"`` form.
-            Default: ``"pyhami/h2s-iresnet-valence"``.
+            Default: ``"Robochimps/h2s-iresnet-valence"``.
         revision : str, optional
             Git commit hash or tag to pin.  Defaults to the latest commit
             on the default branch.  Pin this in production code.
@@ -332,7 +252,7 @@ class H2SIResNetTransformation(CoordinateTransformation):
         ::
 
             transf = H2SIResNetTransformation.from_pretrained(
-                "pyhami/h2s-iresnet-valence",
+                "Robochimps/h2s-iresnet-valence",
                 trust_remote_code=True,
             )
             q_tilde = transf.forward(q_phys)
@@ -389,8 +309,8 @@ class H2SIResNetTransformation(CoordinateTransformation):
         module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
         spec.loader.exec_module(module)  # type: ignore[union-attr]
 
-        # module.inverse already has a custom JVP via the inverse function
-        # theorem — the IFT wrapper is defined in the model file itself.
+        # module.inverse already carries its own custom JVP (inverse function
+        # theorem), defined in the model file itself.
         return cls(
             params_path=params_path,
             _fwd_fn=module.forward,
