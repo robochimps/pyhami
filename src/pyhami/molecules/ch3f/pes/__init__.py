@@ -1,4 +1,4 @@
-from .owens_pccp21 import OwensPCCP21
-from .owens_pccp21_fortran import OwensPCCP21Fortran
+from .owens import Owens
+from .owens_ffi import OwensFortran
 
-__all__ = ["OwensPCCP21", "OwensPCCP21Fortran"]
+__all__ = ["Owens", "OwensFortran"]

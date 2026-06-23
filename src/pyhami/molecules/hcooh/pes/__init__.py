@@ -1,3 +1,3 @@
-from .tew_jpca120_fortran import TewJPCA120Fortran
+from .tew_ffi import TewFortran
 
-__all__ = ["TewJPCA120Fortran"]
+__all__ = ["TewFortran"]

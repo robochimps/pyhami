@@ -41,7 +41,12 @@ src/pyhami/molecules/<molecule>/
         <transform>.py      ← CoordinateTransformation subclass (optional)
     pes/                    ← potential energy surfaces (optional)
         __init__.py
-        <surface>.py
+        <surface>.py            ← pure-JAX PES (optional)
+        <surface>.f90           ← Fortran source: one file = one surface
+        <surface>_ffi.py        ← FortranPES wrapper for that surface
+        <surface>/              ← OR a directory, for a multi-file Fortran surface
+            <module>.f90        ←   (modules first, in sorted order)
+            <surface>.f90       ←   the file exposing `poten(x, f)`
     dms/                    ← dipole moment surfaces (optional)
         __init__.py
         <surface>.py
@@ -64,6 +69,9 @@ in always live together.
 | PES / DMS class | surname of the surface's (first) author, CamelCase | `Tyuterev`, `AlRefaie`, `Owens` |
 | PES / DMS module file | lowercase author surname | `tyuterev.py`, `owens.py` |
 | Fortran backend variant | author surname + `Fortran` | `TyuterevFortran`, `HarrisFortran` |
+| Fortran PES source | lowercase author surname + `.f90`/`.f` | `tyuterev.f90`, `harris.f` |
+| Fortran wrapper module | author surname + `_ffi.py` | `tyuterev_ffi.py`, `harris_ffi.py` |
+| Compiled libraries | `libpes[_ffi]_<mol>_<surface>` | `libpes_ffi_h2s_tyuterev` |
 | Coordinate system class | `<Topology>Coords` | `XYZCoords`, `X2YZCoords` |
 | Coordinate transformation class | `<Molecule><Method>Transformation` | `H2SLinearTransformation`, `H2SIResNetTransformation` |
 
@@ -123,9 +131,11 @@ no NumPy) so that `jax.grad`, `jax.jit`, and `jax.vmap` work through it. You do
 Export it:
 
 ```python
-# pes/__init__.py
-from .my_surface import MyPES
-__all__ = ["MyPES"]
+# pes/__init__.py — one import per surface; multiple surfaces coexist
+from .my_surface import MyPES                # pure-JAX surface
+from .my_surface_ffi import MyPESFortran     # its Fortran/FFI backend
+# from .other_surface import OtherPES        # a second, independent surface
+__all__ = ["MyPES", "MyPESFortran"]
 ```
 
 ### 1b. A Fortran PES
@@ -167,25 +177,39 @@ Debug `print`/`write` statements should simply be removed. Also write
 floating-point literals in double-precision `D` notation (`1.5D0`, not `1.5` or
 `1.5E0`), which otherwise truncate to single precision.
 
-**One self-contained source.** Ship the surface as a *single* Fortran file that
-contains everything it needs — if your kernel depends on Fortran modules,
-concatenate them into the one file in dependency order (modules before the units
-that `use` them). See `nh3/pes/polyansky.f90`, which bundles its
-`accuracy`/`moltype` stubs, the `MLpoten` kernel, and the `poten` shim.
+**One surface per source file.** Each top-level `pes/<surface>.{f,f90}` is built
+as its own surface into its own pair of libraries, so a molecule can host several
+independent Fortran surfaces side by side. Keep a surface self-contained: if your
+kernel depends on Fortran modules, either concatenate them into the one file in
+dependency order (modules before the units that `use` them — see
+`nh3/pes/polyansky.f90`, which bundles its `accuracy`/`moltype` stubs, the
+`MLpoten` kernel, and the `poten` shim), or place the surface in a
+`pes/<surface>/` subdirectory whose Fortran files are compiled together as one
+unit (name them so they sort modules-first).
 
-**Naming.** Name the file after the surface's author, matching the PES class
-(e.g. `tyuterev.f90`, `harris.f`, `polyansky.f90`). The extension selects the
-Fortran form: `.f90` for free-form, `.f` for fixed-form (F77) — `build_all.sh`
-detects the form from the extension, so no flags are needed.
+**Naming (one-to-one chain).** The source stem, the wrapper, the class and the
+libraries all share the surface name:
+
+```
+pes/<surface>.f90  ↔  pes/<surface>_ffi.py  ↔  class <Surface>Fortran
+                   ↔  libpes_<mol>_<surface> / libpes_ffi_<mol>_<surface>
+```
+
+e.g. `tyuterev.f90` ↔ `tyuterev_ffi.py` ↔ `TyuterevFortran` ↔
+`libpes_ffi_h2s_tyuterev`. The extension selects the Fortran form: `.f90` for
+free-form, `.f` for fixed-form (F77) — `build_all.sh` detects the form from the
+extension, so no flags are needed. (A `tests/test_fortran_lib_naming.py` check
+fails if a wrapper's library name has no matching source.)
 
 Steps:
 
 1. **Add your source** — `molecules/<mol>/pes/<author>.f90` (or `.f`) exposing
    `poten(x, f)`. That's the *only* build step: `build_all.sh`
-   **auto-discovers** every `molecules/*/pes/*.{f,f90}` and builds
-   `libpes_<mol>` / `libpes_ffi_<mol>` with the generic bridges. No edits to
-   `build_all.sh`.
-2. **Write the Python wrapper:**
+   **auto-discovers** every `molecules/*/pes/*.{f,f90}` (and every
+   `pes/<surface>/` subdirectory) and builds `libpes_<mol>_<surface>` /
+   `libpes_ffi_<mol>_<surface>` with the generic bridges. Build just yours with
+   `bash build_all.sh <mol>:<surface>`. No edits to `build_all.sh`.
+2. **Write the Python wrapper** in `molecules/<mol>/pes/<surface>_ffi.py`:
 
    ```python
    import platform
@@ -195,7 +219,7 @@ Steps:
 
    _DOF = 3
    _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
-   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_<mol>.{_LIBEXT}"
+   _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_<mol>_<surface>.{_LIBEXT}"
 
    class MyPESFortran(FortranPES):
        _coord_system_type = MyCoords
