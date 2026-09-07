@@ -86,7 +86,7 @@ class H2SLinearOptTransformation(LinearTransformation):
         q_back  = transf.inverse(q_tilde)  # should equal q_phys
     """
 
-    def __init__(self, a=None, b=None) -> None:
+    def __init__(self, a=None, b=None, *, trainable: bool = False) -> None:
         a = np.asarray(LINEAR_A if a is None else a, dtype=np.float64)
         b = np.asarray(LINEAR_B if b is None else b, dtype=np.float64)
-        super().__init__(a=a, b=b)
+        super().__init__(a=a, b=b, trainable=trainable)

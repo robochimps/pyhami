@@ -23,6 +23,56 @@ import jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
 
 
+# ---------------------------------------------------------------------------
+# Pytree plumbing
+# ---------------------------------------------------------------------------
+
+class _Frozen:
+    """Hashable, identity-compared box for static (non-trainable) pytree data.
+
+    JAX uses a pytree's *aux data* as part of the :func:`jax.jit` cache key,
+    so aux data must be hashable and comparable with ``==``.  A parameter
+    dict of arrays is neither.  Boxing it here makes the aux data hashable
+    by *identity*, which is sound because the frozen path never mutates the
+    parameters it holds.
+
+    Trade-off: two structurally identical frozen objects are distinct cache
+    keys, so a jitted function taking a frozen transformation as an
+    *argument* recompiles once per instance.  Frozen transformations are
+    normally closed over rather than passed in, so this rarely bites.
+    """
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def __hash__(self) -> int:
+        return id(self.value)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Frozen) and other.value is self.value
+
+    def __repr__(self) -> str:
+        return f"_Frozen({type(self.value).__name__})"
+
+
+def _register_pytree(cls: type) -> None:
+    """Register *cls* as a JAX pytree via its own ``tree_flatten``/``tree_unflatten``.
+
+    Idempotent — re-registration (e.g. after a module reload) is ignored
+    rather than raising.
+    """
+    try:
+        jax.tree_util.register_pytree_node(
+            cls,
+            lambda obj: obj.tree_flatten(),
+            lambda aux, children: cls.tree_unflatten(aux, children),
+        )
+    except ValueError:
+        pass   # already registered
+
+
 class CoordinateSystem(ABC):
     """Maps internal coordinates q to CoM-frame Cartesian coordinates.
 
@@ -139,6 +189,49 @@ class CoordinateTransformation(ABC):
     Both must be JAX-differentiable and support ``jax.vmap``.
     """
 
+    #: Whether this transformation's parameters are exposed to JAX as
+    #: differentiable pytree leaves.  ``False`` (the default) makes the whole
+    #: object static: zero leaves, and a compile-time constant under every
+    #: JAX transformation.
+    trainable: bool = False
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        _register_pytree(cls)
+
+    # ── JAX pytree protocol ─────────────────────────────────────────────────
+    #
+    # A transformation is a pytree so that its parameters can cross a
+    # ``jax.grad`` / ``jax.jit`` boundary *inside the object*.  That is what
+    # makes ``jax.grad(loss)(transf)`` meaningful, and what lets an optax
+    # update be applied straight to the transformation — with no parameter
+    # argument threaded through :class:`~pyhami.core.keo.KEO` or
+    # :class:`~pyhami.core.pes.PES`, which need no changes at all.
+    #
+    # The frozen/trainable distinction *is* the leaves/aux-data split:
+    #
+    #   trainable=False → zero leaves; parameters are static aux data
+    #   trainable=True  → parameters are leaves, hence differentiable
+    #
+    # Subclasses supporting training override both methods.  The defaults
+    # below give a zero-leaf, fully static pytree, so every existing
+    # subclass keeps its behaviour unchanged with no edits.
+
+    def tree_flatten(self):
+        """Return ``(children, aux_data)``.  Default: no leaves, all static."""
+        return (), _Frozen(self)
+
+    @classmethod
+    def tree_unflatten(cls, aux_data, children):
+        """Rebuild from ``(aux_data, children)``.
+
+        **Never call ``__init__`` here.**  JAX calls this on every ``grad`` /
+        ``jit`` / ``vmap`` entry and on every optimiser update, and the values
+        in *children* may be tracers rather than concrete arrays.  Subclasses
+        use ``object.__new__`` and assign attributes directly.
+        """
+        return aux_data.value
+
     @abstractmethod
     def forward(self, q_old: jax.Array) -> jax.Array:
         """Base internal coords → optimised coords.
@@ -211,6 +304,55 @@ class TransformedCoordinateSystem(CoordinateSystem):
         return self.transform.forward(q_old)
 
 
+# ---------------------------------------------------------------------------
+# TransformedCoordinateSystem is a pytree whose only child is the
+# transformation, so a trainable transformation's parameters remain reachable
+# through the composed coordinate system.  ``base`` (and the masses it holds)
+# is static.
+# ---------------------------------------------------------------------------
+
+def _tcs_tree_flatten(obj: "TransformedCoordinateSystem"):
+    return (obj.transform,), _Frozen(obj.base)
+
+
+def _tcs_tree_unflatten(aux_data, children) -> "TransformedCoordinateSystem":
+    base = aux_data.value
+    obj = object.__new__(TransformedCoordinateSystem)
+    # Bypass __init__ deliberately: it runs jnp.asarray on the masses, and
+    # this is called on every grad/jit/vmap entry and optimiser step.
+    obj.base = base
+    obj.masses = base.masses
+    obj.transform = children[0]
+    return obj
+
+
+try:
+    jax.tree_util.register_pytree_node(
+        TransformedCoordinateSystem, _tcs_tree_flatten, _tcs_tree_unflatten
+    )
+except ValueError:
+    pass   # already registered
+
+
+# ---------------------------------------------------------------------------
+# Diagonal linear transformation
+#
+# The two formulas live in free functions so that the frozen path and the
+# trainable (flax) path share a single source of truth.  Two independent
+# implementations of the same three-line map would eventually disagree, and
+# would do so silently.
+# ---------------------------------------------------------------------------
+
+def _linear_forward(params, q_old: jax.Array) -> jax.Array:
+    """Physical coords -> dimensionless coords:  (q - b) / a."""
+    return (q_old - params["b"]) / params["a"]
+
+
+def _linear_inverse(params, q_new: jax.Array) -> jax.Array:
+    """Dimensionless coords -> physical coords:  b + a * q_tilde."""
+    return params["b"] + params["a"] * q_new
+
+
 class LinearTransformation(CoordinateTransformation):
     """Diagonal linear bijection.
 
@@ -247,14 +389,96 @@ class LinearTransformation(CoordinateTransformation):
         q_back = transf.inverse(q_dim)    # should equal q_phys
     """
 
-    def __init__(self, a, b) -> None:
-        self._a = jnp.asarray(a, dtype=jnp.float64)
-        self._b = jnp.asarray(b, dtype=jnp.float64)
+    def __init__(self, a, b, *, trainable: bool = False) -> None:
+        a = jnp.asarray(a, dtype=jnp.float64)
+        b = jnp.asarray(b, dtype=jnp.float64)
+        if a.ndim != 1 or a.shape != b.shape:
+            raise ValueError(
+                "a and b must be 1-D arrays of the same shape, got "
+                f"{a.shape} and {b.shape}."
+            )
+
+        self.trainable = bool(trainable)
+        # One storage layout for both paths: a flax-linen variables dict.
+        self._variables = {"params": {"a": a, "b": b}}
+        self._model = None
+
+        if self.trainable:
+            try:
+                from pyhami.core._flax_linear import LinearFlow
+            except ImportError as exc:
+                raise ImportError(
+                    "trainable=True requires flax.  Install with:\n"
+                    "    pip install 'pyhami[train]'\n"
+                    "or:\n"
+                    "    pip install flax optax"
+                ) from exc
+            self._model = LinearFlow(n_dof=int(a.shape[0]))
+
+    # ── Parameter access ────────────────────────────────────────────────────
+
+    @property
+    def params(self):
+        """The flax-linen variables dict ``{"params": {"a": ..., "b": ...}}``."""
+        return self._variables
+
+    @property
+    def a(self) -> jax.Array:
+        """Scale factors."""
+        return self._variables["params"]["a"]
+
+    @property
+    def b(self) -> jax.Array:
+        """Shift (reference geometry)."""
+        return self._variables["params"]["b"]
+
+    # Retained for backwards compatibility with code that read the private
+    # attributes before the parameters moved into a variables dict.
+    @property
+    def _a(self) -> jax.Array:
+        return self.a
+
+    @property
+    def _b(self) -> jax.Array:
+        return self.b
+
+    # ── CoordinateTransformation interface ──────────────────────────────────
 
     def forward(self, q_old: jax.Array) -> jax.Array:
-        """Physical coords → dimensionless coords: (q − b) / a."""
-        return (q_old - self._b) / self._a
+        """Physical coords -> dimensionless coords:  (q - b) / a."""
+        if self.trainable:
+            return self._model.apply(self._variables, q_old)
+        return _linear_forward(self._variables["params"], q_old)
 
     def inverse(self, q_new: jax.Array) -> jax.Array:
-        """Dimensionless coords → physical coords: b + a * q̃."""
-        return self._b + self._a * q_new
+        """Dimensionless coords -> physical coords:  b + a * q_tilde."""
+        if self.trainable:
+            from pyhami.core._flax_linear import LinearFlow
+            return self._model.apply(
+                self._variables, q_new, method=LinearFlow.inverse
+            )
+        return _linear_inverse(self._variables["params"], q_new)
+
+    # ── JAX pytree protocol ─────────────────────────────────────────────────
+
+    def tree_flatten(self):
+        if self.trainable:
+            # Parameters become leaves -> differentiable, and an optax update
+            # applied to this object lands back in _variables.
+            return (self._variables,), (True, self._model)
+        return (), _Frozen(self)
+
+    @classmethod
+    def tree_unflatten(cls, aux_data, children):
+        if isinstance(aux_data, _Frozen):
+            return aux_data.value
+        _, model = aux_data
+        obj = object.__new__(cls)
+        obj.trainable = True
+        obj._model = model
+        obj._variables = children[0]
+        return obj
+
+    def __repr__(self) -> str:
+        kind = "trainable" if self.trainable else "frozen"
+        return f"{type(self).__name__}({kind}, n_dof={self.a.shape[0]})"
