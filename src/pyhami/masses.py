@@ -13,6 +13,7 @@ import numpy as np
 class Atom(Enum):
     H  = "H"
     C  = "C"
+    D  = "D"
     N  = "N"
     O  = "O"
     F  = "F"
@@ -24,6 +25,7 @@ class Atom(Enum):
 # Masses in amu (most abundant isotopologue)
 _MASSES = {
     Atom.H:  1.00782503207,
+    Atom.D:  2.014102,
     Atom.C:  12.0,
     Atom.N:  14.0030740048,
     Atom.O:  15.99491461956,
