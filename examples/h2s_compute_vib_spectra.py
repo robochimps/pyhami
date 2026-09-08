@@ -1,7 +1,6 @@
 """
-Computes vibrational spectra for H2S using the Tyuterev PES and the Watson form
-of the KEO. An optimized coordinate system is loaded from HuggingFace and used
-to obtain improved accuracy.
+The script loads optimized coordinates for H2S and finetune them to compute the
+vibrational spectra of D2S. 
 """
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2s.coords import XYZCoords
@@ -25,12 +24,12 @@ import jax
 jax.config.update("jax_enable_x64", True)
 
 if __name__ == "__main__":
-    masses = molecular_masses([Atom.S, Atom.H, Atom.H])
+    masses = molecular_masses([Atom.S, Atom.D, Atom.D])
     base_coords = XYZCoords(masses)
-    transf = H2SLinearOptTransformation()
+    #transf = H2SLinearOptTransformation()
     #transf = H2SLinearTransformation()
     
-    #transf = H2SIResNetTransformation()
+    transf = H2SIResNetTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
     pes = Tyuterev(transf_coords)
     keo = KEO(transf_coords)
@@ -40,15 +39,15 @@ if __name__ == "__main__":
     batch_pes = jax.jit(jax.vmap(pes))
     # generate grid — need n^3 >> n_basis to avoid rank deficiency
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
-    xi, w = hermgauss(15)
-    xb, wb = hermgauss(30)
+    xi, w = hermgauss(30)
+    xb, wb = hermgauss(40)
     grids = np.meshgrid(*([xi] * 2 + [xb]), indexing="ij")
     w = np.prod(np.meshgrid(*([w] * 2 + [wb]), indexing="ij"), axis=0).flatten()
 
     x = np.stack(grids, axis=-1).reshape(-1, 3)
 
     # compute Hermite basis functions 
-    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=15)
+    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=20)
     # compute kinetic and potential energy matrices
     g_at_grid = batch_Gmat(x)
     U_at_grid = batch_pseudo(x)
@@ -60,9 +59,9 @@ if __name__ == "__main__":
 
     # compute matrix elements
     ndof = 3
-    V = np.einsum('jk,j,jl->kl', psi, (V_at_grid + U_at_grid) * W, psi)
+    V = np.einsum('jk,j,jl->kl', psi, (V_at_grid + U_at_grid) * W, psi, optimize=True)
     G3 = np.array(g_at_grid)[:, :ndof, :ndof]   # (n_pts, 3, 3)
-    T = 0.5 * np.einsum('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W)
+    T = 0.5 * np.einsum('jki,jil,jnl,j->kn', dpsi, G3, dpsi, W, optimize=True)
     H = T + V
     # diagonalize Hamiltonian
     evals, evecs = np.linalg.eigh(H)
@@ -70,3 +69,7 @@ if __name__ == "__main__":
     print(f"Ground state: {evals[0]:.2f} cm⁻¹")
     for n, E in enumerate(evals[:10]):
         print(f"  Level {n}: {(E-evals[0]):.2f} cm⁻¹")
+
+    # save the energies
+    np.save("h2s_vib_energies.npy", evals)
+    
