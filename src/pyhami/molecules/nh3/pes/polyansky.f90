@@ -94,8 +94,20 @@ module moltype
     character(cl) :: coords_transform = ''
   end type MoleculeType
 
-  ! Module-level molecule object — initialised by poten_nh3_ before each call
+  ! Module-level molecule object.  Only read by ML_MEP / ML_MEP_OH3P, which
+  ! the poten() entry point never reaches.
   type(MoleculeType), save :: molec
+
+  ! Constants of the Polyansky (2016) surface read by
+  ! MLpoten_xy3_morbid_Roman_10.  They used to be written into the global
+  ! `molec` on every call and read back from it; as compile-time parameters
+  ! the differentiated path never touches a module global.  Enzyme on
+  ! LLVM 21 aborts (invertPointerM assertion) on loads from `molec`, a
+  ! mixed float/char global.
+  real(ark),   parameter :: nh3_req        = 1.0116_ark                 ! N-H equilibrium bond length [Å]
+  real(ark),   parameter :: nh3_alphaeq    = 106.719_ark * pi / 180.0_ark  ! equilibrium H-N-H angle [rad]
+  real(ark),   parameter :: nh3_specparam  = 2.15_ark                   ! Morse a parameter [1/Å]
+  integer(ik), parameter :: nh3_Ndihedrals = 0                          ! 0 → alpha-input branch
 
 end module moltype
 
@@ -210,16 +222,16 @@ module pot_user
       !
       ! [enzyme-disabled] if (verbose>=6) write(out,"('MLpoten_xy3_morbid_10/start')")
       !
-      re14    = molec%req(1)
+      re14    = nh3_req
       !
-      alpha0  = molec%alphaeq(1)
+      alpha0  = nh3_alphaeq
       rhoe    = pi-asin(2.0_ark*sin(alpha0*0.5_ark)/sqrt(3.0_ark))
       !
-      aa1     = molec%specparam(1)
+      aa1     = nh3_specparam
       !
       r14    = local(1) ;  r24    = local(2) ;  r34    = local(3)
       !
-      if (size(local)==6.and.molec%Ndihedrals==1) then 
+      if (size(local)==6.and.nh3_Ndihedrals==1) then 
          !
          ! [enzyme-disabled] select case(trim(molec%coords_transform))
          ! [enzyme-disabled] case default
@@ -299,14 +311,14 @@ module pot_user
          ! [enzyme-disabled] end select
 
 
-      elseif (size(local)==7.and.molec%Ndihedrals==1) then
+      elseif (size(local)==7.and.nh3_Ndihedrals==1) then
          !
          alpha3 = local(4)
          alpha2 = local(5)
          alpha1 = local(6)
          tau    = local(7)
          ! 
-      elseif (size(local)==6.and.molec%Ndihedrals==0) then 
+      elseif (size(local)==6.and.nh3_Ndihedrals==0) then 
          !
          alpha3 = local(4)
          alpha2 = local(5)
@@ -1228,21 +1240,10 @@ subroutine poten_nh3(pot, r1, r2, r3, a4, a5, a6)
 
   real(ark) :: local(6), xyz(4, 3), force(305)
 
-  ! ── Initialise molecule object ──────────────────────────────────────────────
-  ! req(1):      N-H equilibrium bond length [Å]
-  ! alphaeq(1):  equilibrium H-N-H angle [rad]  (PARAMS[1]=106.719° converted)
-  ! specparam(1): Morse a parameter [1/Å]
-  ! Ndihedrals = 0 → MLpoten_xy3_morbid_Roman_10 reads alpha1..alpha3 from
-  !                    local(4..6) and computes tau internally.
-  molec%req(1)       = 1.0116_ark
-  molec%alphaeq(1)   = 106.719_ark * pi / 180.0_ark
-  molec%specparam(1) = 2.15_ark
-  molec%Ndihedrals   = 0
-  molec%Ncoords      = 6
-  ! molec%potentype and molec%coords_transform are already initialised
-  ! to 'GENERAL' and '' respectively at module-declaration time in
-  ! nh3_moltype.f90 — assigning them here would generate llvm.memset
-  ! on the mixed float/char global, which Enzyme cannot type-analyse.
+  ! ── Molecule constants ──────────────────────────────────────────────────────
+  ! req, alphaeq, specparam and Ndihedrals are compile-time parameters in
+  ! module moltype (nh3_req, nh3_alphaeq, nh3_specparam, nh3_Ndihedrals);
+  ! nothing is written to the global `molec` any more.
 
   ! ── Local coordinates ───────────────────────────────────────────────────────
   ! MLpoten_xy3_morbid_Roman_10, Ndihedrals==0 branch reads:
