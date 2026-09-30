@@ -15,7 +15,12 @@ authors = [
   { name = "Alvaró Fernandez Corral", email = "alvaro.corral@robochimps.com" },
   { name = "Emil Vogt", email = "emil.vogt@robochimps.com" },
 ]
-dependencies = ["numpy", "jax", "joblib", "huggingface_hub", "mendeleev"]
+dependencies = ["numpy", "jax", "flax", "huggingface_hub", "mendeleev"]
+
+[project.optional-dependencies]
+# Required only to run the optimisation examples.  flax (the iResNet
+# architecture) is a core dependency; optax is only needed to train.
+train = ["optax"]
 
 [[project.maintainers]]
 name = "RoboChimps developers"
@@ -39,8 +44,9 @@ pyhami = [
 # LLVM_BIN, FLANG_BIN, ENZYME_SO, FORTRAN_RT must be set before cibuildwheel
 # is invoked — the GitHub Actions workflow does this via brew --prefix.
 #
-# iResNet coordinate transformation is NOT compiled locally.  It is loaded
-# from HuggingFace at runtime by H2SIResNetTransformation().
+# iResNet coordinate transformations: the architecture is the flax module in
+# pyhami/core/flax_iresnet.py; config.json + flax_model.msgpack are downloaded
+# from HuggingFace at runtime (no code is downloaded).
 
 [tool.cibuildwheel]
 # Build for Python 3.11, 3.12, 3.13.  Each produces one wheel per platform
