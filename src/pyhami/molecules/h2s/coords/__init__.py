@@ -13,8 +13,9 @@ Named transformations
   ``coords/linear.py`` as ``LINEAR_A`` and ``LINEAR_B``.
 
 :class:`H2SIResNetTransformation` — trained iResNet normalising flow.
-  Architecture and parameters are downloaded from the pinned HuggingFace
-  repository on first use and served from the local cache thereafter.
+  Architecture: :class:`pyhami.core.flax_iresnet.IResNetFlow`.  Config and
+  weights are downloaded from the pinned HuggingFace repository on first use
+  and served from the local cache thereafter.
 """
 from .xyz import XYZCoords
 from .linear_opt import H2SLinearOptTransformation
