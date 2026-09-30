@@ -30,7 +30,7 @@ Two learned/analytical maps q → q̃ are provided for H₂S to improve basis co
 | Class | Type | Description |
 |-------|------|-------------|
 | `H2SLinearTransformation` | Linear | Shifts by equilibrium geometry, scales by Hermite oscillator widths derived from the Tyuterev PES Hessian. Parameters stored in `params/linear_transf.npz`. |
-| `H2SIResNetTransformation` | Nonlinear (iResNet) | Trained invertible residual network mapping physical coords to near-Gaussian flow coords. Inverse differentiated via the inverse function theorem (custom JAX JVP — no fixed-point unrolling). Parameters stored in `params/iresnet_transf/params.json`. |
+| `H2SIResNetTransformation` | Nonlinear (iResNet) | Trained invertible residual network mapping physical coords to near-Gaussian flow coords. Inverse differentiated via the inverse function theorem (custom JAX JVP — no fixed-point unrolling). Architecture: the flax module `pyhami.core.flax_iresnet.IResNetFlow`; `config.json` and `flax_model.msgpack` are downloaded from the pinned HuggingFace repository. `trainable=True` exposes the parameters for fine-tuning. |
 
 Both implement the `CoordinateTransformation` interface and can be passed to
 `TransformedCoordinateSystem` to make KEO and PES work natively in q̃.
