@@ -1,7 +1,6 @@
 """
-Computes vibrational spectra for H2S using the Tyuterev PES and the Watson form
-of the KEO. An optimized coordinate system is loaded from HuggingFace and used
-to obtain improved accuracy.
+Uses the linear coordinate transformation for H2S to compute vibrational spectra
+of D2S.
 """
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2s.coords import XYZCoords
@@ -10,7 +9,7 @@ from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
 
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Tyuterev, TyuterevFortran
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 import sys
@@ -113,7 +112,7 @@ def make_energy_fns(x, w, basis, n_levels):
         
         tc = TransformedCoordinateSystem(base_coords, transf)
         keo = KEO(tc)
-        pes = Tyuterev(tc)
+        pes = pes0.rebind(tc)
 
         G = jax.vmap(keo.Gmat)(x)[:, :NDOF, :NDOF]     # (N, 3, 3)
         U = jax.vmap(keo.pseudo)(x)                     # (N,)
@@ -156,6 +155,7 @@ if __name__ == "__main__":
 
     PMAX = 40
     NDOF = 3
+    PES_BACKEND = "python"   # "python" or "fortran"
     N_LEVELS = 10 # number of target energies 
     N_EPOCHS = 100
 
@@ -165,6 +165,15 @@ if __name__ == "__main__":
     #transf = H2SLinearTransformation()
     
     transf = H2SLinearOptTransformation(trainable=True)
+
+    # potential backend: "python" (pure JAX) or "fortran" (Enzyme/FFI).
+    # Built once, outside the loss: FortranPES opens its shared library and
+    # registers FFI targets in the constructor, so it must not be rebuilt per
+    # trace -- inside the loss it is rebound with .rebind().
+    if PES_BACKEND == "fortran":
+        pes0 = TyuterevFortran(base_coords)
+    else:
+        pes0 = Tyuterev(base_coords)
 
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
     xi, w = hermgauss(30)
