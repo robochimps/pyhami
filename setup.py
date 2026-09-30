@@ -26,7 +26,7 @@ Skip the Fortran build (e.g. you already ran build_all.sh manually):
 Required environment variables (same as build_all.sh):
 
     LLVM_BIN   — directory containing opt, llvm-link, clang, clang++
-    FLANG_BIN  — directory containing flang-new
+    FLANG_BIN  — directory containing flang (or flang-new)
     ENZYME_SO  — path to LLVMEnzyme-*.{dylib,so}
     FORTRAN_RT — path to libflang_rt.runtime.{dylib,so}
 

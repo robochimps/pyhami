@@ -389,18 +389,21 @@ Choose based on how many parameters your model has:
           super().__init__(a=a, b=b)
   ```
 
-- **A large / trained model (e.g. a neural network)** → **host the architecture
-  and weights on the HuggingFace Hub** and load them with a `from_pretrained`
-  classmethod. Follow `molecules/h2s/coords/iresnet.py`. Required security
-  posture (do not relax these):
-  - require an explicit `trust_remote_code=True` (downloading and executing
-    remote code is a deliberate act);
-  - support pinning a `revision` (commit hash/tag) and pin it in production;
-  - verify downloaded artifacts and load via the cached
-    `from_pretrained(repo_id, revision=..., trust_remote_code=True)` path.
-
-  Keep `__init__` for the loaded-parameter case and route HF loading through
-  `from_pretrained` (see the iresnet implementation for the exact pattern).
+- **A large / trained model (e.g. a neural network)** → the architecture is
+  code in pyhami, the **HuggingFace repository holds data only**: a
+  `config.json` of hyperparameters and the weights as `flax_model.msgpack`
+  (`flax.serialization`, float64).  No code is ever downloaded, so there is no
+  `trust_remote_code`.  This is the `transformers`/`timm` pattern.
+  - For another iResNet, reuse `pyhami.core.flax_iresnet.IResNetFlow` — do not
+    copy it.  Write the molecule class as a two-line subclass of
+    `pyhami.core.iresnet.IResNetTransformation` setting `_HF_REPO` and
+    `_HF_REVISION` (see `molecules/h2s/coords/iresnet.py`).
+  - Create the repository contents with `transf.save_pretrained(dir)` (or
+    `IResNetTransformation.from_model(config, variables).save_pretrained(dir)`),
+    check them with `IResNetTransformation.from_pretrained(dir)`, then upload.
+  - Pin `_HF_REVISION` to the commit hash of that upload, never `main`.
+  - A new architecture gets its own flax module in `pyhami/core/` and its own
+    `model_type` in `config.json`.
 
 Whichever route you take, the runtime interface is identical: construct the
 transform, wrap with `TransformedCoordinateSystem`, and build the PES/DMS/KEO on
@@ -438,7 +441,7 @@ Install the package **without** the Fortran build, then exercise your surface
 directly — that *is* your check that it works:
 
 ```bash
-SKIP_FORTRAN_BUILD=1 pip install -e .    # numpy, jax, joblib, huggingface_hub
+SKIP_FORTRAN_BUILD=1 pip install -e .    # numpy, jax, flax, huggingface_hub
 ```
 
 `SKIP_FORTRAN_BUILD=1` skips compiling the Fortran libraries (the only part that

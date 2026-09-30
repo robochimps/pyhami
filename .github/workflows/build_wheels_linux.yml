@@ -97,7 +97,19 @@ jobs:
                   ln -sf "$(which $tool)" /tmp/llvm-bin/$tool
               done
 
+              # Use the *unwrapped* flang driver.  The nix cc-wrapper injects
+              # C-compiler hardening flags (-fstrict-flex-arrays=1,
+              # -mtls-dialect=gnu2, ...) that flang rejects.  build_all.sh uses
+              # flang only to emit LLVM bitcode (linking is done by clang), so
+              # the wrapper adds nothing we need.
               FLANG_BIN=$(dirname "$(which flang-new 2>/dev/null || which flang)")
+              ORIG_CC_FILE="$FLANG_BIN/../nix-support/orig-cc"
+              if [ -f "$ORIG_CC_FILE" ] && [ -d "$(cat "$ORIG_CC_FILE")/bin" ]; then
+                  FLANG_BIN="$(cat "$ORIG_CC_FILE")/bin"
+              else
+                  UNWRAPPED=$(find /nix/store -maxdepth 3 -path "*-flang-[0-9]*/bin/flang" 2>/dev/null | head -1)
+                  [ -n "$UNWRAPPED" ] && FLANG_BIN=$(dirname "$UNWRAPPED")
+              fi
 
               echo "=== Resolved tool paths ==="
               echo "  ENZYME_SO  = $ENZYME_SO"

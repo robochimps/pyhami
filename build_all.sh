@@ -18,7 +18,7 @@
 # gitignored and should export the four variables below for your machine:
 #
 #   export LLVM_BIN=...    # directory containing opt, llvm-link, clang, clang++
-#   export FLANG_BIN=...   # directory containing flang-new
+#   export FLANG_BIN=...   # directory containing flang (or flang-new)
 #   export ENZYME_SO=...   # path to LLVMEnzyme-*.{dylib,so}
 #   export FORTRAN_RT=...  # path to libflang_rt.runtime.{dylib,so}
 #
@@ -80,7 +80,17 @@ ENZYME_SO="${ENZYME_SO:-}"
 FORTRAN_RT="${FORTRAN_RT:-}"
 
 # ── Derived tool paths ────────────────────────────────────────────────────────
-FLANG="${FLANG_BIN:+${FLANG_BIN}/}flang-new"
+# Flang >= 20 installs its driver as `flang`; older releases call it
+# `flang-new`.  Prefer flang-new when present, else flang.  An explicit
+# FLANG=/path/to/driver in the environment overrides both.
+if [ -z "${FLANG:-}" ]; then
+    if [ -n "$FLANG_BIN" ]; then
+        if [ -x "${FLANG_BIN}/flang-new" ]; then FLANG="${FLANG_BIN}/flang-new"
+        else FLANG="${FLANG_BIN}/flang"; fi
+    else
+        FLANG="$(command -v flang-new 2>/dev/null || command -v flang 2>/dev/null || echo flang)"
+    fi
+fi
 OPT="${LLVM_BIN:+${LLVM_BIN}/}opt"
 LLVM_LINK="${LLVM_BIN:+${LLVM_BIN}/}llvm-link"
 CLANG="${LLVM_BIN:+${LLVM_BIN}/}clang"

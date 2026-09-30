@@ -4068,7 +4068,8 @@ subroutine poten(local, f)
 
   r0e   = par(1)
   r1e   = par(2)
-  betae = par(3)
+  deg   = pi / 180.0d0
+  betae = par(3) * deg      ! par(3) is in degrees, local(5:7) in radians
   a0    = par(4)
   b0    = par(5)
 
@@ -4080,12 +4081,11 @@ subroutine poten(local, f)
   y(6) = (local(6)-betae)
   y(7) = (local(7)-betae)
 
-  tau12 = local(8)
-  tau13 = local(9)
-  tau23 = 2.0d0*pi-tau12-tau13
-
-  y(8) = (2.0d0*tau23-tau13-tau12)/sqrt(6.0d0)
-  y(9) = (tau13-tau12)/sqrt(2.0d0)
+  ! local(8:9) are already the symmetrized coordinates of RAlphaSymTau,
+  !   stau1 = (2 tau23 - tau13 - tau12)/sqrt(6),  stau2 = (tau13 - tau12)/sqrt(2),
+  ! so they enter the expansion directly (as in the JAX port, owens.py).
+  y(8) = local(8)
+  y(9) = local(9)
 
   vtot = 0.0d0
 

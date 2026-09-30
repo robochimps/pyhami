@@ -5,7 +5,7 @@ class wraps it in the standard :class:`~pyhami.core.dms.DipoleSurface`
 interface using the standard internal-to-Cartesian conversion.
 
 Reference:
-    A. Owens et al., Mon. Not. R. Astron. Soc. 532, 1 (2024).
+    A. Owens et al., Mon. Not. R. Astron. Soc. 530, 4 (2024).
     https://doi.org/10.1093/mnras/stae1110
 
 Units:

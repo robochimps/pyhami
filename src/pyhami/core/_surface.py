@@ -27,6 +27,7 @@ own base class.
 """
 from __future__ import annotations
 
+import copy
 from abc import ABC
 from typing import TYPE_CHECKING
 
@@ -71,6 +72,14 @@ class _CoordSurface(ABC):
         subclass which forgets to call ``super().__init__`` simply behaves
         as if no transform were present, rather than raising
         :class:`AttributeError`.
+
+        Every class in a hierarchy that defines ``__call__`` gets its own
+        wrapper, so a subclass which overrides ``__call__`` for unit
+        conversion and delegates with ``super().__call__(q_internal)``
+        re-enters this machinery.  Only the outermost wrapper may apply the
+        transform: ``type(self).__call__`` still resolves to the most derived
+        wrapper on that inner hop, so the comparison below is false there and
+        the transform is applied exactly once, before any unit conversion.
         """
         super().__init_subclass__(**kwargs)
         if "__call__" in cls.__dict__:
@@ -78,9 +87,10 @@ class _CoordSurface(ABC):
             if getattr(raw_call, "__pyhami_wrapped__", False):
                 return   # already wrapped — skip
             def _wrapped_call(self, q: jax.Array) -> jax.Array:
-                transf = getattr(self, "_transf", None)
-                if transf is not None:
-                    q = transf.inverse(q)
+                if type(self).__call__ is _wrapped_call:
+                    transf = getattr(self, "_transf", None)
+                    if transf is not None:
+                        q = transf.inverse(q)
                 return raw_call(self, q)
             _wrapped_call.__pyhami_wrapped__ = True
             _wrapped_call.__doc__  = raw_call.__doc__
@@ -110,3 +120,42 @@ class _CoordSurface(ABC):
             if isinstance(coord_system, TransformedCoordinateSystem)
             else None
         )
+
+    def rebind(self, coord_system: "CoordinateSystem") -> "_CoordSurface":
+        """Return a copy of this surface bound to another coordinate system.
+
+        Constructing a surface is not always cheap.
+        :class:`~pyhami.core.pes.FortranPES` opens its shared library with
+        ``ctypes`` and registers XLA FFI targets in its constructor, so
+        building one inside a traced function would repeat that on every
+        trace.  This keeps the compiled handle and swaps only the coordinate
+        system and the transform applied at call time -- which is what a loss
+        function needs when it differentiates with respect to a trainable
+        coordinate transformation::
+
+            pes = TyuterevFortran(base_coords)          # once, outside
+
+            def loss(transf):
+                tc = TransformedCoordinateSystem(base_coords, transf)
+                return my_objective(KEO(tc), pes.rebind(tc))
+
+        Parameters
+        ----------
+        coord_system : CoordinateSystem
+            The coordinate system to bind to, plain or transformed.
+
+        Returns
+        -------
+        _CoordSurface
+            A shallow copy; the original is left untouched.
+        """
+        from pyhami.core.coords import TransformedCoordinateSystem
+
+        obj = copy.copy(self)
+        obj.coord_system = coord_system
+        obj._transf = (
+            coord_system.transform
+            if isinstance(coord_system, TransformedCoordinateSystem)
+            else None
+        )
+        return obj

@@ -8,7 +8,7 @@ from pyhami.molecules.h2co.pes.AlRefaie import poten
 from pyhami.molecules.h2s import params
 from pyhami.molecules.h2s.coords import XYZCoords
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
-from pyhami.molecules.h2s.coords.linear_opt import H2SLinearTransformation
+from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 from pyhami.molecules.h2s.pes import Tyuterev
 from pyhami.core.keo import KEO
 from pyhami.core.coords import (
