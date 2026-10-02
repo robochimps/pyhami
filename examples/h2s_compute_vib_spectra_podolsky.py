@@ -10,9 +10,10 @@ with the Podolsky form, expressed directly in flow-coordinate space x̃:
 
 where the Podolsky A-vector is
 
-    A(x̃) = ¼ ∇_{x̃} ln det ĝ(x̃)
+    A(x̃) = −¼ ∇_{x̃} ln det ĝ(x̃)
 
-and ĝ(x̃) is the metric tensor in flow coordinates.  The G-matrix Ĝ = ĝ⁻¹
+and ĝ(x̃) is the vibration + rotation block (6×6) of the metric tensor in flow
+coordinates.  The G-matrix Ĝ = ĝ⁻¹
 is the same quantity computed in the Watson script, so no extra AD chain is
 introduced.  The Watson pseudo-potential U is not needed: the cross terms
 involving A replace it exactly.
@@ -58,12 +59,11 @@ if __name__ == "__main__":
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
     batch_pes  = jax.jit(jax.vmap(pes))
 
-    # det(g_vib) in flow coordinates — 3×3 vibrational block only.
-    # Used to build A(x̃) = ¼ ∇_{x̃} ln det ĝ.
-    # (keo.Detgmat uses the 6×6 vib+rot block; redefine for the 3×3 block.)
+    # det(g) in flow coordinates — 6×6 vibration + rotation block (the
+    # rotational part matters).  Used to build A(x̃) = −¼ ∇_{x̃} ln det ĝ.
     def _det_gvib(x: jax.Array) -> jax.Array:
         nq = x.shape[0]
-        return jnp.linalg.det(keo._gmat(x)[:nq, :nq])
+        return jnp.linalg.det(keo._gmat(x)[:nq + 3, :nq + 3])
 
     batch_det_gvib      = jax.jit(jax.vmap(_det_gvib))
     batch_grad_det_gvib = jax.jit(jax.vmap(jax.grad(_det_gvib)))
@@ -86,13 +86,13 @@ if __name__ == "__main__":
     G_full = np.array(batch_Gmat(x))          # (N, 9, 9) — full Gmat in x̃
     G3     = G_full[:, :ndof, :ndof]          # (N, 3, 3) — vibrational block Ĝ
 
-    detg   = np.array(batch_det_gvib(x))      # (N,)      — det ĝ_vib(x̃)
-    ddetg  = np.array(batch_grad_det_gvib(x)) # (N, 3)    — ∇_{x̃} det ĝ_vib
+    detg   = np.array(batch_det_gvib(x))      # (N,)      — det ĝ(x̃), 6×6 block
+    ddetg  = np.array(batch_grad_det_gvib(x)) # (N, 3)    — ∇_{x̃} det ĝ
 
     V_at_x = np.array(batch_pes(x))           # (N,)      — PES in cm⁻¹
 
-    # ── Podolsky A-vector: A(x̃) = ¼ ∇_{x̃} ln det ĝ ──────────────────────────
-    A = 0.25 * np.einsum("g,ga->ga", 1.0 / detg, ddetg)   # (N, 3)
+    # ── Podolsky A-vector: A(x̃) = −¼ ∇_{x̃} ln det ĝ ─────────────────────────
+    A = -0.25 * np.einsum("g,ga->ga", 1.0 / detg, ddetg)   # (N, 3)
 
     # ── Effective Podolsky G-tensors (all in flow-coordinate space) ───────────
     # gvib1_{kl} = Ĝ_{kl}              (same matrix as Watson; no new AD chain)

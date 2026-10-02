@@ -115,14 +115,15 @@ def make_energy_fns(x, w, basis, n_levels, chunk):
         tc = TransformedCoordinateSystem(base_coords, transf)
         keo = KEO(tc)
 
-        def det_gvib(q):
-            return jnp.linalg.det(keo._gmat(q)[:NDOF, :NDOF])
+        def det_g(q):
+            # vibration + rotation block (6x6): the rotational part contributes
+            return jnp.linalg.det(keo._gmat(q)[:NDOF + 3, :NDOF + 3])
 
         def at_point(q):
-            # A = 1/4 grad ln det g_vib -- one derivative order less than the
+            # A = -1/4 grad ln det g -- one derivative order less than the
             # Watson pseudo-potential, which is the whole point of Podolsky here
-            det, ddet = jax.value_and_grad(det_gvib)(q)
-            return keo.Gmat(q)[:NDOF, :NDOF], 0.25 * ddet / det, transf.inverse(q)
+            det, ddet = jax.value_and_grad(det_g)(q)
+            return keo.Gmat(q)[:NDOF, :NDOF], -0.25 * ddet / det, transf.inverse(q)
 
         # only the flow needs rematerialising, so the chunked pass returns the
         # physical geometries and the potential is evaluated on them afterwards.
