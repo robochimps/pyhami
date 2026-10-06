@@ -107,9 +107,11 @@ class IResNetTransformation(CoordinateTransformation):
         ``False`` (the default) makes the object inert under every JAX
         transformation.
 
+    Notes
+    -----
     See also :meth:`from_pretrained` (other repository, revision or a local
-    directory), :meth:`from_model` (a flax model and variables you already
-    have, e.g. freshly initialised) and :meth:`save_pretrained`.
+    directory), :meth:`from_model` (a config and, optionally, variables; freshly
+    initialised without them) and :meth:`save_pretrained`.
     """
 
     #: HuggingFace repository in ``"owner/repo"`` form.

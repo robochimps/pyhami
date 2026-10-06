@@ -10,12 +10,12 @@ Usage::
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
     keo    = KEO(XYZCoords(masses))
 
-    q      = jnp.array([1.34, 1.34, 0.97])   # r1, r2, alpha (Å, rad)
-    G      = jax.jit(keo.Gmat)(q)             # (3, 3) in cm⁻¹
+    q      = jnp.array([1.34, 1.34, 1.63])   # r1, r2, alpha (Å, rad)
+    G      = jax.jit(keo.Gmat)(q)             # (9, 9) in cm⁻¹; vibrational block G[:3, :3]
     U      = jax.jit(keo.pseudo)(q)           # scalar in cm⁻¹
 
     # Batch over geometries
-    G_b    = jax.jit(jax.vmap(keo.Gmat))(Q)  # (N, 3, 3)
+    G_b    = jax.jit(jax.vmap(keo.Gmat))(Q)  # (N, 9, 9)
 """
 from __future__ import annotations
 

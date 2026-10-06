@@ -1,8 +1,8 @@
 """Flax-linen module backing the trainable diagonal linear transformation.
 
 This module is imported **lazily**, only when a transformation is constructed
-with ``trainable=True``, so that ``flax`` stays an optional dependency
-(``pip install 'pyhami[train]'``).  The frozen path never touches it.
+with ``trainable=True``; the frozen path never touches it.  (``flax`` and
+``optax`` are regular pyhami dependencies.)
 
 The arithmetic is *not* duplicated here.  Both methods delegate to
 :func:`pyhami.core.coords._linear_forward` and
