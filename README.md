@@ -8,12 +8,16 @@ interfaces to external Fortran code. Fortran PESs are differentiated at the LLVM
 using the [Enzyme](https://github.com/EnzymeAD/enzyme) plugin, which enables efficient
 and accurate differentiation of Fortran code without any hand-written derivatives.
 
-In its latest version, the library contains kinetic and potential energy
-operators for xx molecules.  
+Coordinates can be replaced by optimised ones: linear maps or pre-trained iResNet
+normalising flows, hosted on Hugging Face, which can be loaded frozen or
+fine-tuned (`trainable=True`).
+
+The library currently ships kinetic and potential energy operators for nine
+molecules (see the table below).
+
 ## Installation
 
-pyhami requires Python 3.8 or higher. While the package is in early development,
-it is available on TestPyPI:
+While the package is in early development, it is available on TestPyPI:
 
 ```console
 pip install \
@@ -22,28 +26,68 @@ pip install \
   pyhami
 ```
 
-The `--extra-index-url` flag is needed so that dependencies such as `jax` and `numpy`
-are fetched from the main PyPI index.
+The `--extra-index-url` flag is needed so that dependencies such as `jax`, `flax`
+and `numpy` are fetched from the main PyPI index.
 
-Pre-built wheels are provided for **macOS arm64** and **Linux x86_64**.
-Other platforms are not yet supported.
+Pre-built wheels are provided for **macOS arm64** and **Linux x86_64**; they
+include the compiled Fortran potentials. On other platforms, or to work on the
+code, install from source:
+
+```console
+git clone https://github.com/robochimps/pyhami.git
+cd pyhami
+SKIP_FORTRAN_BUILD=1 pip install -e .
+```
+
+`SKIP_FORTRAN_BUILD=1` installs everything except the Fortran potentials, which
+need LLVM, Flang and Enzyme; see `docs/installation.md` for building them.
 
 ## Supported molecules
 
-| Molecule | PES class | Source |
-|----------|-----------|--------|
-| H₂S | `Tyuterev` | Tyuterev et al. (Fortran) |
-| HCN | `HarrisFortran` | Harris et al. (Fortran) |
-| NH₃ | `Polyansky` | Polyansky et al. (Fortran) |
-| CH₃F | `OwensPCCP21Fortran` | Owens et al. (Fortran) |
-| HCOOH | `TewJPCA120Fortran` | Tew & Mizukami (Fortran) |
+Backend: J = JAX-native, F = Fortran differentiated with Enzyme. Full citations
+are given in the documentation (`docs/index.md`).
+
+| Molecule | PES | Backend | DMS | Coordinates | Transformations |
+|----------|-----|---------|-----|-------------|-----------------|
+| CH₃F | `Owens`, `OwensFortran` — Owens et al., PCCP 21, 3496 (2019) | J, F | — | valence | — |
+| H₂CO | `AlRefaie` — Al-Refaie et al., MNRAS 448, 1704 (2015) | J | — | valence | linear, iResNet |
+| H₂O | `Conway` — Conway et al., Atmos. Chem. Phys. 20, 10015 (2020) | J | — | valence | — |
+| H₂O₂ | `Polyansky` — Polyansky et al., JPCA 117, 7367 (2013) | J | — | valence incl. torsion | — |
+| H₂S | `Tyuterev`, `TyuterevFortran` — Azzam et al., MNRAS 460, 4063 (2016) | J, F | `Azzam` — Azzam et al., JQSRT 161, 41 (2015) | valence | linear, linear (optimised), iResNet |
+| HCN | `Harris`, `HarrisFortran` — van Mourik et al., JCP 115, 3706 (2001) | J, F | — | Jacobi | iResNet |
+| HCOOH | `TewFortran` — Tew & Mizukami, JPCA 120, 9815 (2016) | F | — | Cartesian | — |
+| NH₃ | `Polyansky`, `PolyanskiFortran` — Polyansky et al., JMS 327, 21 (2016) | J, F | — | valence (MORBID, umbrella) | — |
+| OCS | `Owens` (+ 3 variants) — Owens, PCCP 26, 17684 (2024) | J | `Owens` — Owens et al., MNRAS 530, 4004 (2024) | valence | — |
+
+The iResNet transformations are those of Saleh et al., J. Chem. Theory Comput.
+21, 5221 (2025).
+
+## Quick start
+
+```python
+import jax, jax.numpy as jnp
+from pyhami.masses import molecular_masses, Atom
+from pyhami.molecules.h2s.coords import XYZCoords, H2SIResNetTransformation
+from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.core.coords import TransformedCoordinateSystem
+from pyhami.core.keo import KEO
+
+masses = molecular_masses([Atom.S, Atom.H, Atom.H])
+coords = TransformedCoordinateSystem(XYZCoords(masses), H2SIResNetTransformation())
+
+keo, pes = KEO(coords), Tyuterev(coords)
+q = jnp.zeros(3)                    # a geometry in the optimised coordinates
+G = jax.jit(keo.Gmat)(q)            # G-matrix [cm⁻¹]
+V = jax.jit(pes)(q)                 # potential energy [cm⁻¹]
+```
 
 ## Examples
 
 Examples are provided in the
 [examples](https://github.com/robochimps/pyhami/tree/main/examples) directory.
-They include scripts for computing kinetic energy parameters, evaluating PESs,
-and performing full variational calculations using the computed KEOs and PESs.
+They include full variational calculations of vibrational spectra (H₂S, H₂CO,
+HCN), fine-tuning of linear and iResNet coordinate transformations (D₂S), and
+the computation of linear-transformation parameters.
 
 ## Building the documentation
 
@@ -76,11 +120,8 @@ Yahya Saleh, Álvaro Fernández Corral, Emil Vogt, Andrey Yachmenev.
 
 ## License
 
-See [LICENSE](https://github.com/robochimps/pyhami/blob/main/LICENSE.txt).
+See [LICENSE](https://github.com/robochimps/pyhami/blob/main/LICENSE).
 
-## Documentation 
-
-Documentation can be generated by...
 ## Citation
 If you use pyhami in your research, please cite the following paper:
 

@@ -27,9 +27,9 @@ Parameter names and nesting (identical to the original checkpoints)::
 
 Checkpoint format
 -----------------
-``config.json``          hyperparameters, see :func:`from_config`
-``flax_model.msgpack``   ``{"params": ...}`` serialised with
-                         :func:`flax.serialization.msgpack_serialize`
+* ``config.json`` -- hyperparameters, see :func:`from_config`.
+* ``flax_model.msgpack`` -- ``{"params": ...}`` serialised with
+  :func:`flax.serialization.msgpack_serialize`.
 
 msgpack is plain data: unlike a pickle, loading it cannot execute code.
 """

@@ -24,7 +24,7 @@ import jax
 jax.config.update("jax_enable_x64", True)
 
 if __name__ == "__main__":
-    masses = molecular_masses([Atom.S, Atom.D, Atom.D])
+    masses = molecular_masses([Atom.S, Atom.H, Atom.H])
     base_coords = XYZCoords(masses)
     #transf = H2SLinearOptTransformation()
     #transf = H2SLinearTransformation()
@@ -40,14 +40,14 @@ if __name__ == "__main__":
     # generate grid — need n^3 >> n_basis to avoid rank deficiency
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
     xi, w = hermgauss(30)
-    xb, wb = hermgauss(40)
+    xb, wb = hermgauss(30)
     grids = np.meshgrid(*([xi] * 2 + [xb]), indexing="ij")
     w = np.prod(np.meshgrid(*([w] * 2 + [wb]), indexing="ij"), axis=0).flatten()
 
     x = np.stack(grids, axis=-1).reshape(-1, 3)
 
     # compute Hermite basis functions 
-    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=20)
+    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=12)
     # compute kinetic and potential energy matrices
     g_at_grid = batch_Gmat(x)
     U_at_grid = batch_pseudo(x)

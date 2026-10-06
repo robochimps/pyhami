@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyhami"
-version = "0.0.4"
+version = "0.0.5"
 description = "A python package for differentiable molecular kinetic and potential energy operators"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -15,12 +15,7 @@ authors = [
   { name = "Alvaró Fernandez Corral", email = "alvaro.corral@robochimps.com" },
   { name = "Emil Vogt", email = "emil.vogt@robochimps.com" },
 ]
-dependencies = ["numpy", "jax", "flax", "huggingface_hub", "mendeleev"]
-
-[project.optional-dependencies]
-# Required only to run the optimisation examples.  flax (the iResNet
-# architecture) is a core dependency; optax is only needed to train.
-train = ["optax"]
+dependencies = ["numpy", "jax", "flax", "optax", "huggingface_hub", "mendeleev"]
 
 [[project.maintainers]]
 name = "RoboChimps developers"

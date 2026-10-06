@@ -1,85 +1,104 @@
 # pyhami
 
-**pyhami** is a Python library for computing molecular vibrational spectra using
-JAX-differentiable potential energy surfaces (PES), kinetic energy operators (KEO),
-and learned coordinate transformations.
+**pyhami** is a Python library for differentiable molecular kinetic energy
+operators (KEO), potential energy surfaces (PES) and dipole moment surfaces
+(DMS) in arbitrary internal coordinates, built on JAX.
 
-The KEO is built purely in JAX using the Podolsky pseudo-potential formalism, and the PES can
-be evaluated using either pure JAX or Fortran implementations. To make the
-Fortran PES JAX-differentiable, we use Enzyme to differentiate the Fortran code
-at the LLVM IR level, and then wrap the resulting derivative code in a JAX
-custom JVP. This allows us to compute the KEO and PES in a fully JAX-traceable manner, enabling
-automatic differentiation and GPU acceleration.
+The KEO is obtained purely by automatic differentiation of the map from internal
+to Cartesian coordinates: no per-molecule analytic formulas are needed. A PES
+can be a pure-JAX function or legacy Fortran code. Fortran surfaces are
+differentiated at the LLVM IR level with [Enzyme](https://enzyme.mit.edu) and
+exposed to JAX through the XLA FFI, so they compose with `jax.jit`, `jax.vmap`
+and `jax.grad` like any other JAX function.
 
-The library integrates with hugging face repositories to provide pre-trained
-iResNet coordinate transformations for several molecules. This allows end users
-to benefit from state-of-the-art learned coordinate transformations, whose
-training may be prohibitively expensive.
+Coordinates can be replaced by optimised ones. pyhami ships pre-trained iResNet
+normalising-flow coordinate transformations for several molecules, hosted on
+Hugging Face, and every transformation (linear or iResNet) can be fine-tuned:
+with `trainable=True` its parameters become differentiable JAX leaves.
 
 ## Overview
 
 The library provides a modular pipeline:
 
-1. **Coordinate systems** — define the internal coordinates for a molecule
-   (`pyhami.core.coords`).
-2. **Potential energy surfaces** — evaluate V(q) in cm⁻¹, fully JAX-traceable
-   (`pyhami.core.pes`).
-3. **Kinetic energy operator** — build the G-matrix and Watson/Podolsky pseudo-potential
-   via automatic differentiation (`pyhami.core.keo`).
-4. **Coordinate transformations** — apply learned (iResNet) or linear maps to
-   improve the basis convergence (`pyhami.molecules.h2s.coords`).
+1. **Coordinate systems** — the internal coordinates of a molecule and their map
+   to Cartesian coordinates (`pyhami.core.coords`, `pyhami.molecules.<mol>.coords`).
+2. **Kinetic energy operator** — the G-matrix and the pseudopotential, by
+   automatic differentiation (`pyhami.core.keo`).
+3. **Potential energy and dipole moment surfaces** — V(q) in cm⁻¹ and μ(q) in
+   Debye, JAX-native or Fortran/Enzyme (`pyhami.core.pes`, `pyhami.core.dms`).
+4. **Coordinate transformations** — linear or learned (iResNet) maps q → q̃ that
+   improve basis-set convergence; frozen by default, trainable on request
+   (`pyhami.core.coords`, `pyhami.core.iresnet`).
 
 ## Supported molecules
 
-The table lists every molecule currently shipped, together with its potential
-energy surface(s) (PES), dipole moment surface(s) (DMS), and any learned
-coordinate transformations. "FFI" marks surfaces that additionally provide a
-Fortran/Enzyme backend (built with `build_all.sh`). Full citations are given in
-the footnotes.
+The table lists every molecule currently shipped. Backend: **J** = JAX-native,
+**F** = Fortran via Enzyme and the XLA FFI (needs the compiled libraries, which
+the pre-built wheels include; see [Installation](installation)). Class names are
+the ones exported from `pyhami.molecules.<mol>.pes`, `.dms` and `.coords`.
 
-| Molecule | Formula | PES | DMS | Coordinate transformations |
-|----------|---------|-----|-----|----------------------------|
-| Hydrogen sulfide | H₂S | `Tyuterev` (2013)[^h2s_pes] · `TyuterevFortran` (FFI) | `Azzam` (2015)[^h2s_dms] | linear · iResNet[^iresnet] |
-| Water | H₂O | `Conway` (2020)[^h2o_pes] | — | — |
-| Hydrogen peroxide | H₂O₂ | `Polyansky` (2013)[^h2o2_pes] | — | — |
-| Formaldehyde | H₂CO | `AlRefaie` / AYTY (2015)[^h2co_pes] | — | iResNet[^iresnet] |
-| Hydrogen cyanide | HCN | `Harris` (2002)[^hcn_pes] · `HarrisFortran` (FFI) | — | iResNet[^iresnet] |
-| Ammonia | NH₃ | `Polyansky` (2016)[^nh3_pes] · `PolyanskiFortran` (FFI) | — | — |
-| Carbonyl sulfide | OCS | `Owens` (2024, 4 variants)[^ocs_pes] | `Owens` (2024)[^ocs_dms] | — |
-| Methyl fluoride | CH₃F | `OwensPCCP21` (2019)[^ch3f_pes] · `OwensPCCP21Fortran` (FFI) | — | — |
-| Formic acid | HCOOH | `TewJPCA120Fortran` (2016, FFI)[^hcooh_pes] | — | — |
+| Molecule | PES | Backend | DMS | Coordinates | Transformations |
+|----------|-----|---------|-----|-------------|-----------------|
+| CH₃F | `Owens` · `OwensFortran`[^ch3f_pes] | J, F | — | valence (r, α, sym. τ): `RAlphaSymTau` | — |
+| H₂CO | `AlRefaie`[^h2co_pes] | J | — | valence: `X2YZCoords` | linear · iResNet[^iresnet] |
+| H₂O | `Conway`[^h2o_pes] | J | — | valence: `XYZCoords` | — |
+| H₂O₂ | `Polyansky`[^h2o2_pes] | J | — | valence incl. torsion: `XYZTCoords` | — |
+| H₂S | `Tyuterev` · `TyuterevFortran`[^h2s_pes] | J, F | `Azzam`[^h2s_dms] | valence: `XYZCoords` | linear · linear (optimised) · iResNet[^iresnet] |
+| HCN | `Harris` · `HarrisFortran`[^hcn_pes] | J, F | — | Jacobi: `JacobiCoords` | iResNet[^iresnet] |
+| HCOOH | `TewFortran`[^hcooh_pes] | F | — | Cartesian: `Cartesian` | — |
+| NH₃ | `Polyansky` · `PolyanskiFortran`[^nh3_pes] | J, F | — | valence (MORBID, umbrella): `X3YCoords` | — |
+| OCS | `Owens` (+ 3 variants)[^ocs_pes] | J | `Owens`[^ocs_dms] | valence: `XYZCoords` | — |
 
-Coordinate conventions (all molecules): bond lengths in Å, angles in radians; all
-PES classes return energies in cm⁻¹ and all DMS classes return dipoles in Debye.
+Conventions (all molecules): bond lengths in Å, angles in radians; PES classes
+return energies in cm⁻¹ and DMS classes return dipoles in Debye.
 
-[^iresnet]: iResNet normalising-flow coordinate transformations are downloaded on
-    first use from a pinned Hugging Face repository and cached locally; subsequent
-    calls run offline.
-[^h2s_pes]: Vl. G. Tyuterev et al., spectroscopically determined H₂S potential
-    energy surface (2013). *(Full bibliographic reference to be confirmed.)*
+[^iresnet]: Y. Saleh, Á. Fernández Corral, E. Vogt, A. Iske, J. Küpper and
+    A. Yachmenev, "Computing excited states of molecules using normalizing
+    flows", J. Chem. Theory Comput. **21**, 5221 (2025).
+    doi:10.1021/acs.jctc.5c00590. The trained models are downloaded on first use
+    from a pinned Hugging Face repository (`config.json` + `flax_model.msgpack`,
+    no code) and cached locally; later calls run offline.
+[^ch3f_pes]: A. Owens, A. Yachmenev, J. Küpper, S. N. Yurchenko and W. Thiel,
+    "The rotation–vibration spectrum of methyl fluoride from first principles",
+    Phys. Chem. Chem. Phys. **21**, 3496 (2019). doi:10.1039/C8CP01721B
+[^h2co_pes]: A. F. Al-Refaie, A. Yachmenev, J. Tennyson and S. N. Yurchenko,
+    "ExoMol line lists – VIII. A variationally computed line list for hot
+    formaldehyde", Mon. Not. R. Astron. Soc. **448**, 1704 (2015).
+    doi:10.1093/mnras/stv091
+[^h2o_pes]: E. K. Conway, I. E. Gordon, J. Tennyson, O. L. Polyansky,
+    S. N. Yurchenko and K. Chance, "A semi-empirical potential energy surface
+    and line list for H₂¹⁶O extending into the near-ultraviolet",
+    Atmos. Chem. Phys. **20**, 10015 (2020). doi:10.5194/acp-20-10015-2020
+[^h2o2_pes]: O. L. Polyansky, I. N. Kozin, R. I. Ovsyannikov, P. Małyszek,
+    J. Koput, J. Tennyson and S. N. Yurchenko, "Variational calculation of
+    highly excited rovibrational energy levels of H₂O₂",
+    J. Phys. Chem. A **117**, 7367 (2013). doi:10.1021/jp401216g
+[^h2s_pes]: A. A. A. Azzam, J. Tennyson, S. N. Yurchenko and O. V. Naumenko,
+    "ExoMol molecular line lists – XVI. The rotation–vibration spectrum of hot
+    H₂S", Mon. Not. R. Astron. Soc. **460**, 4063 (2016).
+    doi:10.1093/mnras/stw1133
 [^h2s_dms]: A. A. A. Azzam, L. Lodi, S. N. Yurchenko and J. Tennyson,
     "The dipole moment surface for hydrogen sulfide H₂S",
     J. Quant. Spectrosc. Radiat. Transf. **161**, 41 (2015).
     doi:10.1016/j.jqsrt.2015.03.029
-[^h2o_pes]: E. K. Conway et al., Atmos. Chem. Phys. **20**, 10015 (2020).
-    doi:10.5194/acp-20-10015-2020
-[^h2o2_pes]: O. L. Polyansky et al., J. Phys. Chem. A **117**, 7367 (2013).
-    doi:10.1021/jp401216g
-[^h2co_pes]: A. F. Al-Refaie, A. Yachmenev, J. Tennyson and S. N. Yurchenko,
-    Mon. Not. R. Astron. Soc. **448**, 1704 (2015).
-[^hcn_pes]: G. J. Harris, O. L. Polyansky and J. Tennyson,
-    Astrophys. J. **578**, 657 (2002). doi:10.1086/342382
+[^hcn_pes]: T. van Mourik, G. J. Harris, O. L. Polyansky, J. Tennyson,
+    A. G. Császár and P. J. Knowles, "Ab initio global potential, dipole,
+    adiabatic, and relativistic correction surfaces for the HCN–HNC system",
+    J. Chem. Phys. **115**, 3706 (2001). doi:10.1063/1.1383586
+[^hcooh_pes]: D. P. Tew and W. Mizukami, "Ab initio vibrational spectroscopy of
+    cis- and trans-formic acid from a global potential energy surface",
+    J. Phys. Chem. A **120**, 9815 (2016). doi:10.1021/acs.jpca.6b09952
 [^nh3_pes]: O. L. Polyansky, R. I. Ovsyannikov, A. A. Kyuberis, L. Lodi,
-    J. Tennyson, A. Yachmenev, S. N. Yurchenko and N. F. Zobov,
-    J. Mol. Spectrosc. **327**, 21 (2016). doi:10.1016/j.jms.2016.08.003
-[^ocs_pes]: A. Owens et al., Phys. Chem. Chem. Phys. **26**, 18099 (2024).
-    doi:10.1039/D4CP01205D
-[^ocs_dms]: A. Owens et al., Mon. Not. R. Astron. Soc. **532**, 1 (2024).
-    doi:10.1093/mnras/stae1110
-[^ch3f_pes]: A. Owens et al., Phys. Chem. Chem. Phys. **21**, 3496 (2019).
-    doi:10.1039/C8CP01721B
-[^hcooh_pes]: D. P. Tew and W. Mizukami, J. Phys. Chem. A **120**, 9815 (2016).
-    doi:10.1021/acs.jpca.6b09952
+    J. Tennyson, A. Yachmenev, S. N. Yurchenko and N. F. Zobov, "Calculation of
+    rotation–vibration energy levels of the ammonia molecule based on an ab
+    initio potential energy surface", J. Mol. Spectrosc. **327**, 21 (2016).
+    doi:10.1016/j.jms.2016.08.003
+[^ocs_pes]: A. Owens, "A highly accurate potential energy surface for carbonyl
+    sulphide (OCS): how important are the ab initio calculations?",
+    Phys. Chem. Chem. Phys. **26**, 17684 (2024). doi:10.1039/D4CP01205D
+[^ocs_dms]: A. Owens, S. N. Yurchenko and J. Tennyson, "ExoMol line lists –
+    LVIII. High-temperature molecular line list of carbonyl sulphide (OCS)",
+    Mon. Not. R. Astron. Soc. **530**, 4004 (2024). doi:10.1093/mnras/stae1110
 
 ```{toctree}
 ---

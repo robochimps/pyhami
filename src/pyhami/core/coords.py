@@ -408,10 +408,8 @@ class LinearTransformation(CoordinateTransformation):
                 from pyhami.core._flax_linear import LinearFlow
             except ImportError as exc:
                 raise ImportError(
-                    "trainable=True requires flax.  Install with:\n"
-                    "    pip install 'pyhami[train]'\n"
-                    "or:\n"
-                    "    pip install flax optax"
+                    "trainable=True requires flax, a pyhami dependency.  "
+                    "Install with:  pip install flax"
                 ) from exc
             self._model = LinearFlow(n_dof=int(a.shape[0]))
 

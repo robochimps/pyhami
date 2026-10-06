@@ -2,49 +2,74 @@
 
 ## Implemented molecules
 
-The table below summarises what is available for each molecule.
-"FFI" means a Fortran shared-library backend is also provided (requires
-building the shared library with `build_all.sh`).
+Class names are the ones exported from `pyhami.molecules.<mol>.coords`, `.pes`
+and `.dms`. "Fortran" marks a Fortran/Enzyme backend, which needs the compiled
+shared libraries (bundled in the pre-built wheels, or built with `build_all.sh`).
+Full citations are on the [front page](index).
 
-| Molecule | Formula | Coordinates | PES | DMS | Coord. transformations |
-|----------|---------|-------------|-----|-----|------------------------|
-| Hydrogen sulfide | H₂S | `XYZCoords` (r₁, r₂, α) | `Tyuterev` (2013) · `TyuterevFortran` (FFI) | `ALYT2013` | `H2SLinearTransformation` · `H2SIResNetTransformation` |
-| Water | H₂O | `XYZCoords`-style (r₁, r₂, θ) | `Conway` (2020) | — | — |
-| Hydrogen peroxide | H₂O₂ | XYZT (r_OO, r_OH1, r_OH2, α₁, α₂, τ) | `Polyansky` (2013) | — | — |
-| Formaldehyde | H₂CO | `X2YZCoords` (r_CO, r_CH1, r_CH2, α₁, α₂, τ) | `AlRefaie` / AYTY (2015) | — | — |
-| Hydrogen cyanide | HCN | `JacobiCoords` (r, R, γ) | `Harris` (2002) · `HarrisFortran` (FFI) | — | — |
-| Ammonia | NH₃ | `X3YCoords` (r₁, r₂, r₃, s₄, s₅, τ) | `Polyansky` (2016) · `PolyanskiFortran` (FFI) | — | — |
-| Carbonyl sulfide | OCS | `XYZCoords`-style (r_CO, r_CS, α) | `Owens` / CBS+HL (2024) — 4 variants | `OCS_Owens_DMS` | — |
-| Methyl fluoride | CH₃F | `RAlphaSymTau` (r, α, sym-τ) | `OwensPCCP21` (2019) · `OwensPCCP21Fortran` (FFI) | — | — |
-| Formic acid | HCOOH | `Cartesian` (15 Cartesian coords) | `TewJPCA120Fortran` (FFI) | — | — |
+| Molecule | `<mol>` | Coordinates | PES | DMS | Coordinate transformations |
+|----------|---------|-------------|-----|-----|----------------------------|
+| Methyl fluoride CH₃F | `ch3f` | `RAlphaSymTau` (r, α, symmetrised τ) | `Owens` · `OwensFortran` (Fortran) | — | — |
+| Formaldehyde H₂CO | `h2co` | `X2YZCoords` (r_CO, r_CH1, r_CH2, α₁, α₂, τ) | `AlRefaie` | — | `H2COLinearTransformation` · `H2COIResNetTransformation` |
+| Water H₂O | `h2o` | `XYZCoords` (r₁, r₂, θ) | `Conway` | — | — |
+| Hydrogen peroxide H₂O₂ | `h2o2` | `XYZTCoords` (r_OO, r_OH1, r_OH2, α₁, α₂, τ) | `Polyansky` | — | — |
+| Hydrogen sulfide H₂S | `h2s` | `XYZCoords` (r₁, r₂, α) | `Tyuterev` · `TyuterevFortran` (Fortran) | `Azzam` | `H2SLinearTransformation` · `H2SLinearOptTransformation` · `H2SIResNetTransformation` |
+| Hydrogen cyanide HCN | `hcn` | `JacobiCoords` (r, R, γ) | `Harris` · `HarrisFortran` (Fortran) | — | `HCNIResNetTransformation` |
+| Formic acid HCOOH | `hcooh` | `Cartesian` (15 Cartesian coordinates) | `TewFortran` (Fortran) | — | — |
+| Ammonia NH₃ | `nh3` | `X3YCoords` (r₁, r₂, r₃, s₄, s₅, τ) | `Polyansky` · `PolyanskiFortran` (Fortran) | — | — |
+| Carbonyl sulfide OCS | `ocs` | `XYZCoords` (r_CO, r_CS, α) | `Owens` · `OwensHlRef` · `OwensVqzF12Ai` · `OwensVqzF12Ref` | `Owens` | — |
 
-**Coordinate conventions** (all molecules): bond lengths in Å, angles in radians.
-All PES classes return energies in cm⁻¹.
+**Conventions** (all molecules): bond lengths in Å, angles in radians. PES
+classes return energies in cm⁻¹; DMS classes return dipoles in Debye.
 
 ---
 
-## Coordinate transformations (H₂S)
+## Coordinate transformations
 
-Two learned/analytical maps q → q̃ are provided for H₂S to improve basis convergence:
+A coordinate transformation is a bijection q → q̃ between a molecule's physical
+internal coordinates and new coordinates in which a simple product basis
+converges faster. Wrapping a coordinate system in
+`TransformedCoordinateSystem(base_coords, transf)` makes the KEO, PES and DMS
+work natively in q̃.
 
-| Class | Type | Description |
-|-------|------|-------------|
-| `H2SLinearTransformation` | Linear | Shifts by equilibrium geometry, scales by Hermite oscillator widths derived from the Tyuterev PES Hessian. Parameters stored in `params/linear_transf.npz`. |
-| `H2SIResNetTransformation` | Nonlinear (iResNet) | Trained invertible residual network mapping physical coords to near-Gaussian flow coords. Inverse differentiated via the inverse function theorem (custom JAX JVP — no fixed-point unrolling). Architecture: the flax module `pyhami.core.flax_iresnet.IResNetFlow`; `config.json` and `flax_model.msgpack` are downloaded from the pinned HuggingFace repository. `trainable=True` exposes the parameters for fine-tuning. |
+| Kind | Classes | Description |
+|------|---------|-------------|
+| Linear | `H2SLinearTransformation`, `H2COLinearTransformation` | q̃ = (q − b) / a with b the equilibrium geometry and a the harmonic-oscillator widths from the PES Hessian. Parameters are hard-coded in the module (`LINEAR_A`, `LINEAR_B`). |
+| Linear (optimised) | `H2SLinearOptTransformation` | The same map with a and b optimised by minimising the lowest 100 vibrational energy levels. |
+| iResNet | `H2SIResNetTransformation`, `H2COIResNetTransformation`, `HCNIResNetTransformation` | Pre-trained invertible residual network (normalising flow). The architecture is the flax module `pyhami.core.flax_iresnet.IResNetFlow`; `config.json` and `flax_model.msgpack` are downloaded from a pinned Hugging Face repository on first use and cached. The inverse is differentiated with the inverse function theorem, so the fixed-point iteration is never unrolled. |
 
-Both implement the `CoordinateTransformation` interface and can be passed to
-`TransformedCoordinateSystem` to make KEO and PES work natively in q̃.
+Every transformation is **frozen** by default: it is an inert constant under JAX
+transformations. Constructed with `trainable=True`, its parameters become pytree
+leaves, so `jax.grad(loss)(transf)` returns a transformation-shaped gradient and
+an optax update can be applied to the object directly.
+`IResNetTransformation` additionally offers `from_pretrained` (another
+repository, revision or a local directory), `from_model` (build from a config,
+optionally freshly initialised) and `save_pretrained`.
 
 ---
 
 ## Core
 
-### Coordinate systems
+### Coordinate systems and transformations
 
 ```{eval-rst}
 .. automodule:: pyhami.core.coords
    :members:
    :undoc-members:
+   :show-inheritance:
+```
+
+### iResNet transformations
+
+```{eval-rst}
+.. automodule:: pyhami.core.iresnet
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. automodule:: pyhami.core.flax_iresnet
+   :members: IResNetFlow, from_config, make_flow_fns, ift_inverse, load_config, save_config, load_variables, save_variables, init_variables, check_variables
    :show-inheritance:
 ```
 
@@ -66,12 +91,124 @@ Both implement the `CoordinateTransformation` interface and can be passed to
    :show-inheritance:
 ```
 
+### Dipole moment surface (base)
+
+```{eval-rst}
+.. automodule:: pyhami.core.dms
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
 ### Atomic masses
 
 ```{eval-rst}
 .. automodule:: pyhami.masses
    :members:
    :undoc-members:
+```
+
+---
+
+## CH₃F — methyl fluoride
+
+**Coordinates:** valence (r [Å], α [rad], symmetrised torsions).
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ch3f.coords.r_alpha_symtau.RAlphaSymTau
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface** (JAX-native and Fortran/Enzyme, library
+`libpes_ffi_ch3f_owens`):
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ch3f.pes.owens.Owens
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ch3f.pes.owens_ffi.OwensFortran
+   :members:
+   :show-inheritance:
+```
+
+---
+
+## H₂CO — formaldehyde
+
+**Coordinates:** (r_CO [Å], r_CH1 [Å], r_CH2 [Å], α₁ [rad], α₂ [rad], τ [rad])
+— C=O bond, two C–H bonds, two O–C–H angles, out-of-plane angle.
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2co.coords.x2yz.X2YZCoords
+   :members:
+   :show-inheritance:
+```
+
+**Coordinate transformations:**
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2co.coords.linear.H2COLinearTransformation
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2co.coords.iresnet.H2COIResNetTransformation
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface:**
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2co.pes.AlRefaie.AlRefaie
+   :members:
+   :show-inheritance:
+```
+
+---
+
+## H₂O — water
+
+**Coordinates:** (r₁ [Å], r₂ [Å], θ [rad]) — O–H bond lengths and H–O–H angle.
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2o.coords.xyz.XYZCoords
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface:**
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2o.pes.hot_wat.Conway
+   :members:
+   :show-inheritance:
+```
+
+---
+
+## H₂O₂ — hydrogen peroxide
+
+**Coordinates:** (r_OO [Å], r_OH1 [Å], r_OH2 [Å], α₁ [rad], α₂ [rad], τ [rad])
+— O–O bond, two O–H bonds, two H–O–O angles, torsional angle.
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2o2.coords.xyzt.XYZTCoords
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface:**
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2o2.pes.polyansky.Polyansky
+   :members:
+   :show-inheritance:
 ```
 
 ---
@@ -95,12 +232,19 @@ Both implement the `CoordinateTransformation` interface and can be passed to
 ```
 
 ```{eval-rst}
+.. autoclass:: pyhami.molecules.h2s.coords.linear_opt.H2SLinearOptTransformation
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
 .. autoclass:: pyhami.molecules.h2s.coords.iresnet.H2SIResNetTransformation
    :members:
    :show-inheritance:
 ```
 
-**Potential energy surface:**
+**Potential energy surface** (JAX-native and Fortran/Enzyme, library
+`libpes_ffi_h2s_tyuterev`):
 
 ```{eval-rst}
 .. autoclass:: pyhami.molecules.h2s.pes.tyuterev.Tyuterev
@@ -108,60 +252,16 @@ Both implement the `CoordinateTransformation` interface and can be passed to
    :show-inheritance:
 ```
 
+```{eval-rst}
+.. autoclass:: pyhami.molecules.h2s.pes.tyuterev_ffi.TyuterevFortran
+   :members:
+   :show-inheritance:
+```
+
 **Dipole moment surface:**
 
 ```{eval-rst}
-.. automodule:: pyhami.molecules.h2s.dms.alyt2013
-   :members:
-   :undoc-members:
-```
-
----
-
-## H₂O — water
-
-**Coordinates:** (r₁ [Å], r₂ [Å], θ [rad]) — O–H bond lengths and H–O–H angle.
-
-**Potential energy surface:**
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2o.pes.hot_wat.Conway
-   :members:
-   :show-inheritance:
-```
-
----
-
-## H₂O₂ — hydrogen peroxide
-
-**Coordinates:** (r_OO [Å], r_OH1 [Å], r_OH2 [Å], α₁ [rad], α₂ [rad], τ [rad])
-— O–O bond, two O–H bonds, two H–O–O angles, torsional angle.
-
-**Potential energy surface:**
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2o2.pes.polyansky.Polyansky
-   :members:
-   :show-inheritance:
-```
-
----
-
-## H₂CO — formaldehyde
-
-**Coordinates:** (r_CO [Å], r_CH1 [Å], r_CH2 [Å], α₁ [rad], α₂ [rad], τ [rad])
-— C=O bond, two C–H bonds, two O–C–H angles, out-of-plane angle.
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2co.coords.x2yz.X2YZCoords
-   :members:
-   :show-inheritance:
-```
-
-**Potential energy surface:**
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2co.pes.AlRefaie.AlRefaie
+.. autoclass:: pyhami.molecules.h2s.dms.azzam.Azzam
    :members:
    :show-inheritance:
 ```
@@ -179,7 +279,16 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
    :show-inheritance:
 ```
 
-**Potential energy surface:**
+**Coordinate transformation:**
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.hcn.coords.iresnet.HCNIResNetTransformation
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface** (JAX-native and Fortran/Enzyme, library
+`libpes_ffi_hcn_harris`):
 
 ```{eval-rst}
 .. autoclass:: pyhami.molecules.hcn.pes.harris.Harris
@@ -195,18 +304,40 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 
 ---
 
+## HCOOH — formic acid
+
+**Coordinates:** Cartesian (15 coordinates) for atoms C, H1, O1, O2, H2.
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.hcooh.coords.cartesian.Cartesian
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface** (Fortran/Enzyme only, library
+`libpes_ffi_hcooh_tew`):
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.hcooh.pes.tew_ffi.TewFortran
+   :members:
+   :show-inheritance:
+```
+
+---
+
 ## NH₃ — ammonia
 
 **Coordinates:** MORBID-style (r₁ [Å], r₂ [Å], r₃ [Å], s₄ [rad], s₅ [rad], τ [rad])
 — three N–H bond lengths, two symmetry-adapted bending coordinates, umbrella angle.
 
 ```{eval-rst}
-.. autoclass:: pyhami.molecules.nh3.coords_x3y.X3YCoords
+.. autoclass:: pyhami.molecules.nh3.coords.x3y.X3YCoords
    :members:
    :show-inheritance:
 ```
 
-**Potential energy surface:**
+**Potential energy surface** (JAX-native and Fortran/Enzyme, library
+`libpes_ffi_nh3_polyansky`):
 
 ```{eval-rst}
 .. autoclass:: pyhami.molecules.nh3.pes.polyansky.Polyansky
@@ -226,55 +357,40 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 
 **Coordinates:** (r_CO [Å], r_CS [Å], α [rad]) — C=O bond, C–S bond, O–C–S angle.
 
-**Potential energy surface** (four variants differing in basis set and geometry):
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ocs.coords.xyz.XYZCoords
+   :members:
+   :show-inheritance:
+```
+
+**Potential energy surface** (four variants differing in level of theory and
+reference geometry; `Owens` is the recommended default):
 
 ```{eval-rst}
-.. automodule:: pyhami.molecules.ocs.pes.ocs_owens
+.. autoclass:: pyhami.molecules.ocs.pes.owens.Owens
    :members:
-   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ocs.pes.owens.OwensHlRef
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ocs.pes.owens.OwensVqzF12Ai
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyhami.molecules.ocs.pes.owens.OwensVqzF12Ref
    :show-inheritance:
 ```
 
 **Dipole moment surface:**
 
 ```{eval-rst}
-.. automodule:: pyhami.molecules.ocs.dms.ocs_dipole_owens
-   :members:
-   :undoc-members:
-```
-
----
-
-## CH₃F — methyl fluoride
-
-**Coordinates:** valence (r [Å], α [rad], symmetrised torsion) via `RAlphaSymTau`.
-
-**Potential energy surface** (`owens.py` pure-JAX, `owens.f90`/`owens_ffi.py`
-Enzyme/FFI — library `libpes_ffi_ch3f_owens`):
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.ch3f.pes.owens.OwensPCCP21
-   :members:
-   :show-inheritance:
-```
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.ch3f.pes.owens_ffi.OwensPCCP21Fortran
-   :members:
-   :show-inheritance:
-```
-
----
-
-## HCOOH — formic acid
-
-**Coordinates:** Cartesian (15 coordinates) for atoms C, H1, O1, O2, H2.
-
-**Potential energy surface** (`tew.f90`/`tew_ffi.py` Enzyme/FFI — library
-`libpes_ffi_hcooh_tew`):
-
-```{eval-rst}
-.. autoclass:: pyhami.molecules.hcooh.pes.tew_ffi.TewJPCA120Fortran
+.. autoclass:: pyhami.molecules.ocs.dms.owens.Owens
    :members:
    :show-inheritance:
 ```
@@ -282,6 +398,9 @@ Enzyme/FFI — library `libpes_ffi_ch3f_owens`):
 ---
 
 ## Utilities
+
+These helpers live in the repository's top-level `utils/` directory (used by the
+examples); they are not part of the installed `pyhami` package.
 
 ### Hermite product basis
 

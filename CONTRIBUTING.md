@@ -441,7 +441,7 @@ Install the package **without** the Fortran build, then exercise your surface
 directly — that *is* your check that it works:
 
 ```bash
-SKIP_FORTRAN_BUILD=1 pip install -e .    # numpy, jax, flax, huggingface_hub
+SKIP_FORTRAN_BUILD=1 pip install -e .    # numpy, jax, flax, optax, huggingface_hub
 ```
 
 `SKIP_FORTRAN_BUILD=1` skips compiling the Fortran libraries (the only part that
