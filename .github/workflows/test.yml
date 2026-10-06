@@ -28,7 +28,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install jax jaxlib numpy flax huggingface_hub pytest
+          pip install jax jaxlib numpy flax optax huggingface_hub pytest
 
       - name: Run structural + lint tests
         run: |
