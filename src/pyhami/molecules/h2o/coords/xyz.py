@@ -5,7 +5,7 @@ Internal coordinates: q = (r1, r2, alpha)
   - alpha   : H1–O–H2 bond angle in radians
 
 The central atom O sits at the origin of the bisector frame; the
-centre-of-mass correction is applied inside :meth:`XYZCoords.to_cartesian`
+centre-of-mass shift is applied by :meth:`CoordinateSystem.__call__`
 using the instance masses.
 """
 from __future__ import annotations
@@ -53,7 +53,7 @@ class XYZCoords(CoordinateSystem):
     units = ("angstrom", "angstrom", "radian")
 
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        """q = (r1, r2, alpha) → Cartesian (3, 3) in CoM frame."""
+        """q = (r1, r2, alpha) → Cartesian (3, 3)."""
         r1, r2, a = q
         xyz = jnp.array(
             [
@@ -63,8 +63,7 @@ class XYZCoords(CoordinateSystem):
             ],
             dtype=jnp.float64,
         )
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz
 
     def inverse(self, xyz: jax.Array) -> jax.Array:
         """Cartesian (3, 3) → q = (r1, r2, alpha)."""

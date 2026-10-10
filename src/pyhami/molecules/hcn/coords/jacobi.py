@@ -24,7 +24,7 @@ class JacobiCoords(CoordinateSystem):
 
     The diatomic sub-unit (YZ, here CN) is placed along the z-axis with
     Z at the origin; X (here H) is positioned relative to the YZ
-    centre-of-mass.  The CoM correction is applied using ``self.masses``.
+    centre-of-mass.  The CoM shift is applied by :meth:`CoordinateSystem.__call__`.
 
     Canonical unit convention (Å, Å, rad):
 
@@ -57,7 +57,7 @@ class JacobiCoords(CoordinateSystem):
     units = ("angstrom", "angstrom", "radian")
 
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        """q = (r, R, gamma) → Cartesian (3, 3) in CoM frame.
+        """q = (r, R, gamma) → Cartesian (3, 3).
 
         Layout: row 0 = H, row 1 = C, row 2 = N.
         """
@@ -78,8 +78,7 @@ class JacobiCoords(CoordinateSystem):
             ],
             dtype=jnp.float64,
         )
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz
 
     def inverse(self, xyz: jax.Array) -> jax.Array:
         """Cartesian (3, 3) → q = (r, R, gamma).

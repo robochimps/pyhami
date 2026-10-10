@@ -7,7 +7,7 @@ Internal coordinates: q = (rCO, rCH1, rCH2, aOCH1, aOCH2, tau)
   - tau          : H–C–H dihedral (out-of-plane) angle in radians
 
 The carbon atom C is placed at the origin; the centre-of-mass
-correction is applied inside :meth:`X2YZCoords.__call__` using the
+shift is applied by :meth:`CoordinateSystem.__call__` using the
 instance masses.
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ class X2YZCoords(CoordinateSystem):
     """
 
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        """q = (rCO, rCH1, rCH2, aOCH1, aOCH2, tau) → Cartesian (4, 3) in CoM frame."""
+        """q = (rCO, rCH1, rCH2, aOCH1, aOCH2, tau) → Cartesian (4, 3)."""
         rCO, rCH1, rCH2, aOCH1, aOCH2, tau = q
         xyz = jnp.array(
             [
@@ -69,5 +69,4 @@ class X2YZCoords(CoordinateSystem):
             ],
             dtype=jnp.float64,
         )
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz

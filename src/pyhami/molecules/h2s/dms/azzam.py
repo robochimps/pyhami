@@ -617,7 +617,7 @@ class Azzam(DipoleSurface):
         # Use the *base* embedding: the __call__ wrapper has already mapped
         # transformed coordinates back to physical ones before dipole() runs.
         base = coord_system.base if self._transf is not None else coord_system
-        self._q_to_cartesian = base.to_cartesian
+        self._q_to_cartesian = base  # CoM-frame Cartesians via __call__
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return dipole(jnp.asarray(q, dtype=jnp.float64), self._q_to_cartesian)

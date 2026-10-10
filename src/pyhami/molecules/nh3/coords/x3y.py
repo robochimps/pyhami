@@ -60,7 +60,7 @@ class X3YCoords(CoordinateSystem):
     units = ("angstrom", "angstrom", "angstrom", "radian", "radian", "radian")
 
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        """q = (r1, r2, r3, s4, s5, tau) → Cartesian (4, 3) in CoM frame.
+        """q = (r1, r2, r3, s4, s5, tau) → Cartesian (4, 3).
 
         Layout: row 0 = Y (central atom), rows 1–3 = X₁, X₂, X₃.
         """
@@ -82,5 +82,4 @@ class X3YCoords(CoordinateSystem):
             ],
             dtype=jnp.float64,
         )
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz
