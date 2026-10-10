@@ -7,4 +7,6 @@ Submodules
 :mod:`pyhami.core.coords` — :class:`CoordinateSystem`, :class:`CoordinateTransformation`,
                              :class:`TransformedCoordinateSystem`
 :mod:`pyhami.core.keo`    — :class:`KEO`, :data:`G_to_invcm`, :data:`eps`
+:mod:`pyhami.core.frames` — :class:`Eckart`, :class:`PAS` (body-fixed frames:
+                             rotations of the Cartesian coordinates)
 """
