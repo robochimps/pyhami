@@ -12,13 +12,18 @@ Only the primitives the frame transformations need are included:
   A. Yachmenev, S. N. Yurchenko, J. Chem. Phys. 143, 014105 (2015),
   https://doi.org/10.1063/1.4923039
 
-Changes relative to vibrojet (the arithmetic is unchanged):
+Changes relative to vibrojet (the arithmetic per iteration is unchanged):
 
 * The iteration and Taylor-expansion settings (``no_iters``,
   ``taylor_order``, ``taylor_squaring``) are static primitive parameters
   instead of a mutable global ``PARAMS`` dict.  In vibrojet the jitted
   solver read the globals only when first traced, so two Eckart frames with
   different settings silently shared the first one's.
+* The Eckart iteration is a :func:`jax.lax.fori_loop` instead of an
+  unrolled Python loop, and the JVP rule solves its (linear) fixed-point
+  equation for the tangent exactly instead of iterating it.  Both keep
+  compile times of high-order derivatives manageable; the exact solve also
+  makes the rule transposable, so reverse mode works.
 * Batching rules accept any batch axis (and a batched reference geometry),
   and call ``Primitive.bind`` rather than the non-callable primitive.
 * Primitives are registered under pyhami-specific names so they cannot clash
@@ -310,14 +315,15 @@ def solve_eckart(xyz, xyz_ref, masses, no_iters=10):
     """Iterative exp(-kappa) solution; returns ``(exp(-kappa), kappa)``.
 
     Plain JAX — differentiating this function differentiates *through*
-    the iterations (vibrojet's ``exp_kappa_direct`` method).
+    the iterations (vibrojet's ``exp_kappa_direct`` method).  The iteration
+    is a :func:`jax.lax.fori_loop`, so it is traced once rather than
+    unrolled ``no_iters`` times at every derivative order.
     """
     u, umat = _u_and_umat(xyz, xyz_ref, masses)
     inv_umat = inv(umat)
-    exp_kappa = jnp.eye(3)
-    kappa = jnp.zeros((3, 3))
-    l = jnp.eye(3)
-    for _ in range(no_iters):
+
+    def step(_, carry):
+        exp_kappa, kappa, l = carry
         rhs = jnp.sum(
             jnp.array(
                 [
@@ -330,7 +336,12 @@ def solve_eckart(xyz, xyz_ref, masses, no_iters=10):
         )
         kappa = _skew(*(inv_umat @ rhs))
         exp_kappa = expm_pade(-kappa)
-        l = exp_kappa + kappa
+        return exp_kappa, kappa, exp_kappa + kappa
+
+    eye = jnp.eye(3, dtype=xyz.dtype)
+    exp_kappa, kappa, _ = lax.fori_loop(
+        0, no_iters, step, (eye, jnp.zeros_like(eye), eye)
+    )
     return exp_kappa, kappa
 
 
@@ -357,7 +368,26 @@ def _eckart_impl(xyz, xyz_ref, masses, *, no_iters, taylor_order, taylor_squarin
 eckart_kappa_p.def_impl(_eckart_impl)
 
 
+def _vec_upper(m):
+    """Upper off-diagonal elements (xy, xz, yz) of a 3x3 matrix."""
+    return jnp.array([m[0, 1], m[0, 2], m[1, 2]])
+
+
 def _eckart_jvp(primals, tangents, *, no_iters, taylor_order, taylor_squaring):
+    """Tangent of the Eckart rotation by implicit differentiation.
+
+    Differentiating the Eckart conditions gives a fixed-point equation for
+    the tangent of kappa, x = (dkxy, dkxz, dkyz):
+
+        x = U^-1 vec(rhs) + U^-1 vec(dl u^T - u dl^T),   dl = d exp(-kappa) + dkappa
+
+    vibrojet solves it by ``no_iters`` fixed-point iterations.  The equation
+    is *linear* in x with a matrix that depends only on the primal values,
+    so here it is solved exactly with one 3x3 linear solve.  This gives the
+    converged fixed point, involves no loop (fast to compile at every
+    derivative order) and is linear in the tangent, so reverse mode
+    (``jax.grad``) can transpose it.
+    """
     xyz, xyz_ref, masses = primals
     dxyz = tangents[0]
     if type(dxyz) is ad.Zero:
@@ -367,17 +397,24 @@ def _eckart_jvp(primals, tangents, *, no_iters, taylor_order, taylor_squaring):
     du = jnp.sum(masses[:, None, None] * xyz_ref[:, :, None] * dxyz[:, None, :], axis=0)
     inv_umat = inv(umat)
 
-    dl = jnp.zeros((3, 3))
-    dexp_kappa = jnp.zeros((3, 3))
-    rhs = exp_kappa @ du.T - du @ exp_kappa.T
-    for _ in range(no_iters):
-        rhs_ = rhs + dl @ u.T - u @ dl.T
-        dkappa = _skew(*(inv_umat @ jnp.array([rhs_[0, 1], rhs_[0, 2], rhs_[1, 2]])))
-        dexp_kappa = expm_taylor_squaring(
-            [-kappa, -dkappa], taylor_order, taylor_squaring
-        )[1]
-        dl = dexp_kappa + dkappa
-    return exp_kappa, dexp_kappa
+    # d exp(-kappa) is linear in dkappa = skew(x): evaluate it once for each
+    # basis direction, dexp_basis[i] = d exp(-kappa)[skew(e_i)].
+    eye3 = jnp.eye(3, dtype=xyz.dtype)
+    skew_basis = [_skew(*e) for e in eye3]
+    dexp_basis = [
+        expm_taylor_squaring([-kappa, -sk], taylor_order, taylor_squaring)[1]
+        for sk in skew_basis
+    ]
+
+    # Matrix of the linear fixed-point map, column i = map applied to e_i
+    def g(dexp_i, skew_i):
+        dl = dexp_i + skew_i
+        return inv_umat @ _vec_upper(dl @ u.T - u @ dl.T)
+
+    m = jnp.stack([g(d, sk) for d, sk in zip(dexp_basis, skew_basis)], axis=1)
+    b = inv_umat @ _vec_upper(exp_kappa @ du.T - du @ exp_kappa.T)   # linear in dxyz
+    x = jnp.linalg.solve(eye3 - m, b)
+    return exp_kappa, x[0] * dexp_basis[0] + x[1] * dexp_basis[1] + x[2] * dexp_basis[2]
 
 
 ad.primitive_jvps[eckart_kappa_p] = _eckart_jvp
@@ -432,16 +469,17 @@ def _eckart_taylor_rule(primals_in, series_in, *, no_iters, taylor_order, taylor
                 _scale(k, m) * dexp_kappa[m] @ du[k - m].T for m in range(1, k)
             )
             rhs = rhs + rhs2 - rhs2.T
-        dl = jnp.zeros((3, 3))
-        for _ in range(no_iters):
+        lower = [-elem for elem in dkappa[:k]]   # orders 0 .. k-1, already known
+
+        def step(_, carry, rhs=rhs, lower=lower, k=k):
+            dl, _, _ = carry
             rhs_ = rhs + (dl @ du[0].T - du[0] @ dl.T)
-            dkappa[k] = _skew(
-                *(inv_umat @ jnp.array([rhs_[0, 1], rhs_[0, 2], rhs_[1, 2]]))
-            )
-            dexp_kappa[k] = expm_taylor_squaring(
-                [-elem for elem in dkappa[: k + 1]], taylor_order, taylor_squaring
-            )[k]
-            dl = dexp_kappa[k] + dkappa[k]
+            dk = _skew(*(inv_umat @ jnp.array([rhs_[0, 1], rhs_[0, 2], rhs_[1, 2]])))
+            dexp = expm_taylor_squaring(lower + [-dk], taylor_order, taylor_squaring)[k]
+            return dexp + dk, dk, dexp
+
+        zero = jnp.zeros_like(exp_kappa)
+        _, dkappa[k], dexp_kappa[k] = lax.fori_loop(0, no_iters, step, (zero, zero, zero))
 
     primal_out, *series_out = dexp_kappa
     return primal_out, series_out

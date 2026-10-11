@@ -303,6 +303,26 @@ class PAS(Frame):
     construction fails for (near-)symmetric tops such as NH3 and CH3F and
     for linear molecules.  Use :class:`Eckart` for those.
 
+    .. warning::
+       Passing the construction check is **not** sufficient.  The check
+       only looks at the reference geometry, but the frame is evaluated at
+       every point of your quadrature grid.  If two principal moments cross
+       anywhere on the grid, the principal axes switch there, the frame
+       jumps, and G-matrix elements (and energies) are silently wrong.
+       This happens even for genuinely asymmetric tops: for H₂S on a
+       typical Hermite grid the bond angle spans ~13°–175° and the two
+       smaller moments cross, so the PAS gives J > 0 energies that are off
+       by hundreds of cm⁻¹ while the Eckart and bisector frames agree.
+       **Always test the frame on the grid you use**::
+
+           pas = PAS(base, q_eq)
+           print(pas.check(q_grid))   # {'min_gap': ...}
+
+       ``q_grid`` are the grid points in the internal coordinates of
+       *base* (for transformed coordinates: ``transf.inverse`` of the grid).
+       A ``min_gap`` that is orders of magnitude smaller than at the
+       reference geometry means axis switching; use :class:`Eckart`.
+
     Parameters
     ----------
     base : CoordinateSystem
@@ -312,7 +332,8 @@ class PAS(Frame):
     representation : {"Ir", "IIr", "IIIr"}, default "Ir"
     gap_tol : float, default 1e-3
         Minimum relative gap min(I_b - I_a, I_c - I_b) / I_c required at
-        the reference geometry.
+        the reference geometry (see the warning above: also run
+        :meth:`check` on your grid).
 
     Raises
     ------

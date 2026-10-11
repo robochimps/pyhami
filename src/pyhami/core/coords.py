@@ -494,3 +494,58 @@ class LinearTransformation(CoordinateTransformation):
     def __repr__(self) -> str:
         kind = "trainable" if self.trainable else "frozen"
         return f"{type(self).__name__}({kind}, n_dof={self.a.shape[0]})"
+
+
+# ---------------------------------------------------------------------------
+# Change between two coordinate systems of the same molecule
+# ---------------------------------------------------------------------------
+
+class CoordinateChange(CoordinateTransformation):
+    """Bijection between the internal coordinates of two coordinate systems.
+
+    Both systems describe the same molecule; the map goes through the
+    Cartesian geometry::
+
+        forward(q_old) = new.inverse(old(q_old))      # old coords → new coords
+        inverse(q_new) = old.inverse(new(q_new))      # new coords → old coords
+
+    Its main use is to evaluate a PES that was fitted in one set of
+    coordinates while working in another, e.g. a Z-matrix with a different
+    connectivity::
+
+        old    = XYZCoords(masses)                        # coordinates of the PES
+        new    = ZMatrixCoords(masses, zmat)              # coordinates you want
+        coords = TransformedCoordinateSystem(old, CoordinateChange(old, new))
+        keo    = KEO(coords)                              # KEO in the new coordinates
+        pes    = Tyuterev(coords)                         # PES in the new coordinates
+
+    Requirements: both systems implement :meth:`CoordinateSystem.inverse`
+    with rotation- and translation-invariant internal coordinates, list the
+    atoms in the same order, and the region of interest is one where both
+    are single-valued (e.g. dihedral branch cuts at ±π).
+
+    Parameters
+    ----------
+    old, new : CoordinateSystem
+        Same atoms (masses) in the same order.
+    """
+
+    def __init__(self, old: CoordinateSystem, new: CoordinateSystem) -> None:
+        if old.masses.shape != new.masses.shape or not bool(
+            jnp.allclose(old.masses, new.masses)
+        ):
+            raise ValueError(
+                "CoordinateChange: the two coordinate systems must have the same "
+                "atoms (masses) in the same order"
+            )
+        self.old = old
+        self.new = new
+
+    def forward(self, q_old: jax.Array) -> jax.Array:
+        return self.new.inverse(self.old(q_old))
+
+    def inverse(self, q_new: jax.Array) -> jax.Array:
+        return self.old.inverse(self.new(q_new))
+
+    def __repr__(self) -> str:
+        return f"CoordinateChange({type(self.old).__name__} → {type(self.new).__name__})"
