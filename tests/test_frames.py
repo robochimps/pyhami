@@ -226,6 +226,18 @@ def test_first_and_second_derivatives_vs_finite_differences(label):
     np.testing.assert_allclose(H, _fd_jacobian(jax.jacfwd(frame), q), atol=1e-7)
 
 
+@pytest.mark.parametrize("label", ["eckart-exp_kappa", "eckart-exp_kappa_direct",
+                                   "eckart-quaternion", "pas"])
+def test_reverse_mode_matches_forward_mode(label):
+    # KEO.pseudo uses jax.grad, i.e. reverse mode through the frame.
+    base, q_ref = _setup("h2s")
+    frame = _frames(base, q_ref, "h2s")[label]
+    q = jnp.array([1.40, 1.30, 1.75])
+    f = lambda q: jnp.sum(frame(q) ** 3)
+    np.testing.assert_allclose(jax.grad(f)(q), jax.jacfwd(f)(q), atol=1e-12)
+    np.testing.assert_allclose(jax.hessian(f)(q), jax.jacfwd(jax.jacfwd(f))(q), atol=1e-10)
+
+
 def test_eckart_solvers_agree_to_third_order():
     base, q_ref = _setup("h2s")
     q = jnp.array([1.40, 1.30, 1.75])
