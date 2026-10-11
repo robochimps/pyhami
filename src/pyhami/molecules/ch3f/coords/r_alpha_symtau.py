@@ -34,7 +34,7 @@ class RAlphaSymTau(CoordinateSystem):
     )
 
     def to_cartesian(self, q):
-        """Internal coords q → Cartesian (natoms, 3) in CoM frame [Å]."""
+        """Internal coords q → Cartesian (natoms, 3) [Å]."""
         r0, r1, r2, r3, beta1, beta2, beta3, stau1, stau2 = q
 
         dbeta1 = jnp.pi - beta1
@@ -63,5 +63,4 @@ class RAlphaSymTau(CoordinateSystem):
             ]
         )
 
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz

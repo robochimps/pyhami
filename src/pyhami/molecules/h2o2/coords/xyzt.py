@@ -6,8 +6,8 @@ Internal coordinates: q = (rOO, rOH1, rOH2, aHOO1, aHOO2, tau)
   - aHOO1, aHOO2 : H–O–O angles in radians
   - tau          : dihedral (torsional) angle in radians
 
-The O₁ atom is placed at the origin; the centre-of-mass correction is
-applied inside :meth:`XYZTCoords.to_cartesian` using the instance masses.
+The O₁ atom is placed at the origin; the centre-of-mass shift is
+applied by :meth:`CoordinateSystem.__call__` using the instance masses.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class XYZTCoords(CoordinateSystem):
     units = ("angstrom", "angstrom", "angstrom", "radian", "radian", "radian")
 
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        """q = (rOO, rOH1, rOH2, aHOO1, aHOO2, tau) → Cartesian (4, 3) in CoM frame.
+        """q = (rOO, rOH1, rOH2, aHOO1, aHOO2, tau) → Cartesian (4, 3).
 
         Layout: row 0 = O₁, row 1 = O₂, row 2 = H₁, row 3 = H₂.
         """
@@ -85,5 +85,4 @@ class XYZTCoords(CoordinateSystem):
             ],
             dtype=jnp.float64,
         )
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz

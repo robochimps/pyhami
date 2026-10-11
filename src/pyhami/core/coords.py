@@ -79,6 +79,15 @@ class CoordinateSystem(ABC):
     Subclass this for each molecular topology (XYZ, XYZT, X2YZ, X3Y, …).
     Masses are stored at construction time — no global state.
 
+    Subclasses implement :meth:`to_cartesian`, which only has to describe
+    the molecular geometry: the origin may be anywhere (typically a
+    reference atom).  Calling the object, ``coords(q)``, applies
+    :meth:`to_cartesian` followed by the centre-of-mass shift, so every
+    coordinate system hands CoM-frame Cartesians to
+    :class:`~pyhami.core.keo.KEO`, whose rotational and translational
+    columns assume the origin is the centre of mass.  Always use
+    ``coords(q)`` rather than ``coords.to_cartesian(q)`` downstream.
+
     **Canonical unit convention** (enforced across the entire framework):
 
     * Stretches (bond lengths, intermolecular distances): **Ångström**
@@ -105,17 +114,15 @@ class CoordinateSystem(ABC):
 
     Examples
     --------
-    Implement :meth:`__call__` as a pure JAX function; all transforms
+    Implement :meth:`to_cartesian` as a pure JAX function; all transforms
     (``jit``, ``grad``, ``vmap``, ``jacfwd``) will work through it::
 
         class XYZCoords(CoordinateSystem):
             units = ("angstrom", "angstrom", "radian")
 
-            def __call__(self, q):
+            def to_cartesian(self, q):
                 r1, r2, a = q
-                xyz = jnp.array([...])
-                com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-                return xyz - com[None, :]
+                return jnp.array([...])   # any origin; no CoM shift needed
     """
 
     #: Unit label for each degree of freedom.  Subclasses must set this.
@@ -126,13 +133,15 @@ class CoordinateSystem(ABC):
 
     @abstractmethod
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        """Map internal coordinates to CoM-frame Cartesian coordinates.
+        """Map internal coordinates to Cartesian coordinates (any origin).
 
         This is the one method every :class:`CoordinateSystem` subclass
         **must** implement.  It is the link between internal coordinates
         and molecular geometry, and is the foundation on which the KEO,
         the G-matrix, and the pseudo-potential are all built via JAX
-        autodiff.
+        autodiff.  The centre-of-mass shift is applied afterwards by
+        :meth:`__call__`, so implementations need not (and should not)
+        subtract it themselves.
 
         Parameters
         ----------
@@ -143,19 +152,19 @@ class CoordinateSystem(ABC):
         Returns
         -------
         jax.Array, shape (natoms, 3)
-            Cartesian coordinates in the centre-of-mass frame [Å].
+            Cartesian coordinates [Å], origin arbitrary.
         """
 
     def __call__(self, q: jax.Array) -> jax.Array:
-        """Alias for :meth:`to_cartesian` — makes the object callable.
+        """Return CoM-frame Cartesian coordinates, shape (natoms, 3) [Å].
 
-        Delegating here (rather than making ``__call__`` abstract) keeps
-        the contract visible under a descriptive name while still
-        allowing :class:`~pyhami.core.keo.KEO` and
-        :class:`TransformedCoordinateSystem` to call ``coords(q)``
-        naturally.
+        Applies :meth:`to_cartesian` and then shifts the origin to the
+        centre of mass using ``self.masses``.  This is what
+        :class:`~pyhami.core.keo.KEO` and every other consumer call.
         """
-        return self.to_cartesian(q)
+        xyz = self.to_cartesian(q)
+        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
+        return xyz - com[None, :]
 
     def inverse(self, xyz: jax.Array) -> jax.Array:
         """Return internal coordinates from Cartesian coordinates.
@@ -298,6 +307,11 @@ class TransformedCoordinateSystem(CoordinateSystem):
 
     def to_cartesian(self, q_new: jax.Array) -> jax.Array:
         return self.base(self.transform.inverse(q_new))
+
+    def __call__(self, q_new: jax.Array) -> jax.Array:
+        # ``base(...)`` already returns CoM-frame Cartesians; skip the
+        # (redundant) second shift so results are bit-identical to base.
+        return self.to_cartesian(q_new)
 
     def inverse(self, xyz: jax.Array) -> jax.Array:
         q_old = self.base.inverse(xyz)
@@ -480,3 +494,58 @@ class LinearTransformation(CoordinateTransformation):
     def __repr__(self) -> str:
         kind = "trainable" if self.trainable else "frozen"
         return f"{type(self).__name__}({kind}, n_dof={self.a.shape[0]})"
+
+
+# ---------------------------------------------------------------------------
+# Change between two coordinate systems of the same molecule
+# ---------------------------------------------------------------------------
+
+class CoordinateChange(CoordinateTransformation):
+    """Bijection between the internal coordinates of two coordinate systems.
+
+    Both systems describe the same molecule; the map goes through the
+    Cartesian geometry::
+
+        forward(q_old) = new.inverse(old(q_old))      # old coords → new coords
+        inverse(q_new) = old.inverse(new(q_new))      # new coords → old coords
+
+    Its main use is to evaluate a PES that was fitted in one set of
+    coordinates while working in another, e.g. a Z-matrix with a different
+    connectivity::
+
+        old    = XYZCoords(masses)                        # coordinates of the PES
+        new    = ZMatrixCoords(masses, zmat)              # coordinates you want
+        coords = TransformedCoordinateSystem(old, CoordinateChange(old, new))
+        keo    = KEO(coords)                              # KEO in the new coordinates
+        pes    = Tyuterev(coords)                         # PES in the new coordinates
+
+    Requirements: both systems implement :meth:`CoordinateSystem.inverse`
+    with rotation- and translation-invariant internal coordinates, list the
+    atoms in the same order, and the region of interest is one where both
+    are single-valued (e.g. dihedral branch cuts at ±π).
+
+    Parameters
+    ----------
+    old, new : CoordinateSystem
+        Same atoms (masses) in the same order.
+    """
+
+    def __init__(self, old: CoordinateSystem, new: CoordinateSystem) -> None:
+        if old.masses.shape != new.masses.shape or not bool(
+            jnp.allclose(old.masses, new.masses)
+        ):
+            raise ValueError(
+                "CoordinateChange: the two coordinate systems must have the same "
+                "atoms (masses) in the same order"
+            )
+        self.old = old
+        self.new = new
+
+    def forward(self, q_old: jax.Array) -> jax.Array:
+        return self.new.inverse(self.old(q_old))
+
+    def inverse(self, q_new: jax.Array) -> jax.Array:
+        return self.old.inverse(self.new(q_new))
+
+    def __repr__(self) -> str:
+        return f"CoordinateChange({type(self.old).__name__} → {type(self.new).__name__})"

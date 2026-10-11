@@ -10,5 +10,4 @@ class Cartesian(CoordinateSystem):
 
     def to_cartesian(self, q):
         xyz = q
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return xyz
