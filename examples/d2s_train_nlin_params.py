@@ -185,7 +185,7 @@ if __name__ == "__main__":
     N_EPOCHS = 100
     CHUNK = 512   # grid points per chunk of the flow evaluation
 
-    masses = molecular_masses([Atom.S, Atom.H, Atom.H])
+    masses = molecular_masses([Atom.S, Atom.D, Atom.D])
     base_coords = XYZCoords(masses)
 
     transf = H2SIResNetTransformation(trainable=True)
