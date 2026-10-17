@@ -6,7 +6,7 @@ around the equilibrium geometry. The shift is the equilibrium geometry itself, w
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2co.pes.AlRefaie import poten
 from pyhami.molecules.h2s import params
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 from pyhami.molecules.h2s.pes import Tyuterev
@@ -75,7 +75,7 @@ def _compute_keo_from_g(model_x, r, gvib, psi, dpsi, W):
 
 if __name__ == "__main__":
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = XYZCoords(masses)
+    base_coords = ValenceXY2(masses)
     pes_base = Tyuterev(base_coords)
     #transf = H2SLinearTransformation()
     transf = H2SIResNetTransformation()

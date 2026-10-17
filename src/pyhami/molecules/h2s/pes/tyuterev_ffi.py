@@ -4,7 +4,7 @@ Provides :class:`TyuterevFortran`, which has the identical public interface
 to the pure-JAX :class:`~pyhami.molecules.h2s.pes.Tyuterev` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
-    coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
     pes = TyuterevFortran(coords)
     energy   = pes(q)                          # q: (3,) [Å, rad] → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (3,)
@@ -27,7 +27,7 @@ import platform
 from pathlib import Path
 
 from pyhami.core.pes import FortranPES
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 
 # Degrees of freedom for H₂S: r1, r2, alpha
 _DOF = 3
@@ -43,7 +43,7 @@ class TyuterevFortran(FortranPES):
     Drop-in replacement for :class:`~pyhami.molecules.h2s.pes.Tyuterev`.
     Accepts the canonical Å/rad coordinates and returns cm⁻¹::
 
-        coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+        coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
         pes = TyuterevFortran(coords)
         energy   = pes(q)                        # q: (3,) [Å, rad] → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)              # (3,)
@@ -51,9 +51,9 @@ class TyuterevFortran(FortranPES):
 
     Parameters
     ----------
-    coord_system : XYZCoords
+    coord_system : ValenceXY2
         XYZ coordinate system for the H₂S molecule.  Must be an
-        :class:`~pyhami.molecules.h2s.coords.XYZCoords` instance.
+        :class:`~pyhami.coords.ValenceXY2` instance.
 
     The Fortran source (``tyuterev.f90``) is differentiated at compile
     time by Enzyme.  The XLA FFI bridge (``ffi_bridge.cpp``) passes
@@ -67,9 +67,9 @@ class TyuterevFortran(FortranPES):
         Run ``cd pyhami && bash build_all.sh`` to build it.
     """
 
-    _coord_system_type = XYZCoords
+    _coord_system_type = ValenceXY2
 
-    def __init__(self, coord_system: XYZCoords) -> None:
+    def __init__(self, coord_system: ValenceXY2) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
                 f"libpes_ffi_h2s_tyuterev.{_LIBEXT} not found at {_LIBPATH}.\n"

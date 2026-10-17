@@ -36,8 +36,8 @@ surfaces and coordinates into sub-packages:
 ```
 src/pyhami/molecules/<molecule>/
     coords/                 ← coordinate systems and transformations
-        __init__.py
-        <topology>.py       ← CoordinateSystem subclass
+        __init__.py         ← re-exports the molecule's coordinate system(s)
+                              from pyhami.coords
         <transform>.py      ← CoordinateTransformation subclass (optional)
     pes/                    ← potential energy surfaces (optional)
         __init__.py
@@ -53,6 +53,11 @@ src/pyhami/molecules/<molecule>/
 ```
 
 Every directory must be a proper Python package (contain `__init__.py`).
+
+Coordinate systems themselves are not molecule-specific: one class serves every
+molecule of the same topology, and only the masses differ. They live in
+`src/pyhami/coords/` (one module per family, e.g. `valence.py`, `jacobi.py`),
+and each molecule's `coords/__init__.py` re-exports the one it uses.
 
 **The co-location rule (CI-enforced):** a PES or DMS that declares a
 `_coord_system_type` must reference a `CoordinateSystem` exported by *that same
@@ -72,7 +77,7 @@ in always live together.
 | Fortran PES source | lowercase author surname + `.f90`/`.f` | `tyuterev.f90`, `harris.f` |
 | Fortran wrapper module | author surname + `_ffi.py` | `tyuterev_ffi.py`, `harris_ffi.py` |
 | Compiled libraries | `libpes[_ffi]_<mol>_<surface>` | `libpes_ffi_h2s_tyuterev` |
-| Coordinate system class | `<Topology>Coords` | `XYZCoords`, `X2YZCoords` |
+| Coordinate system class | `<Family><Topology>[<Variant>]`, see [below](#naming-coordinate-systems) | `ValenceXY2`, `JacobiXYZ`, `ValenceZXY3SymTau` |
 | Coordinate transformation class | `<Molecule><Method>Transformation` | `H2SLinearTransformation`, `H2SIResNetTransformation` |
 
 Notes:
@@ -85,6 +90,47 @@ Notes:
 - The pure-JAX and Fortran versions of the same surface share the surname; the
   Fortran one only adds the `Fortran` suffix, so they remain drop-in
   interchangeable.
+
+### Naming coordinate systems
+
+A coordinate system's name should tell the user what the coordinates are
+without opening the source. Names are built as `<Family><Topology>[<Variant>]`:
+
+- **Family** is the kind of coordinates. Use one of `Valence` (bond lengths,
+  bond angles, dihedrals), `Jacobi`, `Radau`, `Cartesian`, `ZMatrix`, or the
+  name of an established scheme such as `Morbid`. Add a new family only if
+  none of these fits.
+- **Topology** is the molecule type in spectroscopic notation. X is the central
+  atom (or the central pair), Y are equivalent ligands and Z is a distinct
+  ligand, with counts as subscripts: `XY2` (H₂O), `XYZ` (OCS, HCN), `XY3`
+  (NH₃), `ZXY2` (H₂CO), `X2Y2` (H₂O₂), `ZXY3` (CH₃F). Families that do not
+  depend on the topology (`Cartesian`, `ZMatrix`) omit it.
+- **Variant** is added only when the same family and topology admit more than
+  one definition, e.g. `SymTau` for symmetrized dihedrals in
+  `ValenceZXY3SymTau`. Use a short CamelCase tag that names what differs.
+
+The name never contains the molecule (`H2S…`) or the body-fixed frame.
+Molecule names belong to transformations (`H2SIResNetTransformation`), and the
+frame is recorded in the `frame` attribute, see [§3](#3-adding-a-coordinate-system).
+Alternative frames of an existing class are obtained with the wrappers in
+`pyhami.core.frames` (`Eckart`, `PAS`), not with a new class.
+
+| Class | Example | Coordinates `q` | Masses ordered |
+|---|---|---|---|
+| `ValenceXY2` | H₂O, H₂S | r1, r2, alpha | X, Y1, Y2 |
+| `ValenceXYZ` | OCS | r1, r2, alpha | X, Y, Z |
+| `JacobiXYZ` | HCN | r, R, gamma | X, Y, Z (YZ is the diatomic) |
+| `ValenceX2Y2` | H₂O₂ | r0, r1, r2, alpha1, alpha2, tau | X1, X2, Y1, Y2 |
+| `ValenceZXY2` | H₂CO | r0, r1, r2, alpha1, alpha2, tau | X, Z, Y1, Y2 |
+| `MorbidXY3` | NH₃ | r1, r2, r3, s4, s5, tau | X, Y1, Y2, Y3 |
+| `ValenceZXY3SymTau` | CH₃F | r0–r3, alpha1–alpha3, stau1, stau2 | X, Z, Y1, Y2, Y3 |
+| `Cartesian` | HCOOH | x1, y1, z1, … | as in `q` |
+| `ZMatrix` | any | from the Z-matrix | as in the Z-matrix |
+
+When renaming a public class, keep the old name as a deprecated alias for one
+release with `pyhami.core._deprecation.deprecated_aliases`, as is done for the
+previous coordinate-system names (`XYZCoords`, `JacobiCoords`, `XYZTCoords`,
+`X2YZCoords`, `X3YCoords`, `RAlphaSymTau`, `ZMatrixCoords`).
 
 ---
 
@@ -111,10 +157,10 @@ Subclass `pyhami.core.pes.PES`, set `_coord_system_type`, implement `__call__`:
 
 ```python
 from pyhami.core.pes import PES
-from pyhami.molecules.mymolecule.coords import MyCoords
+from pyhami.coords import ValenceXY2
 
 class MyPES(PES):
-    _coord_system_type = MyCoords   # exported by this molecule's coords/
+    _coord_system_type = ValenceXY2   # exported by this molecule's coords/
 
     def __call__(self, q):
         """Scalar energy in cm⁻¹ given internal coords q (Å, rad)."""
@@ -215,14 +261,14 @@ Steps:
    import platform
    from pathlib import Path
    from pyhami.core.pes import FortranPES
-   from pyhami.molecules.mymolecule.coords import MyCoords
+   from pyhami.coords import ValenceXY2
 
    _DOF = 3
    _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
    _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_<mol>_<surface>.{_LIBEXT}"
 
    class MyPESFortran(FortranPES):
-       _coord_system_type = MyCoords
+       _coord_system_type = ValenceXY2
 
        def __init__(self, coord_system):
            super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)
@@ -261,10 +307,10 @@ Decide where it belongs using the same checklist as for a PES:
 
 ```python
 from pyhami.core.dms import DipoleSurface
-from pyhami.molecules.mymolecule.coords import MyCoords
+from pyhami.coords import ValenceXY2
 
 class MyDMS(DipoleSurface):
-    _coord_system_type = MyCoords
+    _coord_system_type = ValenceXY2
     n_components = 3                      # override only if not 3
 
     def __call__(self, q):
@@ -302,10 +348,12 @@ A coordinate system maps internal coordinates `q` to centre-of-mass-frame
 Cartesian geometry. It is the foundation the KEO, G-matrix, PES, and DMS all
 build on via JAX autodiff.
 
-- **The molecule directory already exists** → add your topology file to the
-  existing `coords/` package and export it from `coords/__init__.py`.
-- **The molecule directory does not exist** → create
-  `src/pyhami/molecules/<molecule>/coords/` with an `__init__.py`.
+First check `pyhami.coords`: if a class with your coordinates and topology
+already exists, reuse it and only export it from your molecule's
+`coords/__init__.py` (below). Otherwise add a class to the matching family
+module in `src/pyhami/coords/` (or a new module for a new family), name it as
+described in [Naming coordinate systems](#naming-coordinate-systems), and add it
+to `pyhami/coords/__init__.py`.
 
 Subclass `pyhami.core.coords.CoordinateSystem`:
 
@@ -313,34 +361,40 @@ Subclass `pyhami.core.coords.CoordinateSystem`:
 from pyhami.core.coords import CoordinateSystem
 import jax.numpy as jnp
 
-class MyCoords(CoordinateSystem):
+class ValenceXY2(CoordinateSystem):
     units = ("angstrom", "angstrom", "radian")   # one label per DOF
+    coordinate_names = ("r1", "r2", "alpha")      # one name per DOF
+    atom_order = ("X", "Y1", "Y2")                # expected order of the masses
+    frame = "bisector"                            # body-fixed frame of to_cartesian
 
     def to_cartesian(self, q):
-        """Internal coords q → Cartesian (natoms, 3) in CoM frame [Å]."""
+        """Internal coords q → Cartesian (natoms, 3) [Å], any origin."""
         r1, r2, alpha = q
-        xyz = jnp.array([...])                    # build geometry
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        return jnp.array([...])                   # no centre-of-mass shift needed
 ```
 
 Requirements:
 
-- **`to_cartesian` is the only abstract method you must implement.** `__call__`
-  is inherited and delegates to it, so `coords(q)` ≡ `coords.to_cartesian(q)`.
-  (`inverse` is optional and only needed by some workflows.)
+- **`to_cartesian` is the only abstract method you must implement.** Calling the
+  object, `coords(q)`, applies `to_cartesian` and then shifts the origin to the
+  centre of mass, so `to_cartesian` must not subtract it itself. Always use
+  `coords(q)` downstream. (`inverse` is optional and only needed by some
+  workflows.)
 - **It must be pure JAX** — no value-dependent control flow, no NumPy — so the
   KEO's autodiff and `jit`/`grad`/`vmap` work through it.
 - **Set `units`** — a tuple with one entry per degree of freedom, using the
   canonical convention (`"angstrom"` for stretches, `"radian"` for angles).
-- **Return shape `(natoms, 3)`** in the centre-of-mass frame, in Ångström.
+- **Set `coordinate_names`, `atom_order` and `frame`.** They are printed by
+  `repr(coords)` and documented in the class docstring, so users can check
+  which coordinates, mass order and frame a surface expects.
+- **Return shape `(natoms, 3)`**, in Ångström.
 
-Export it:
+Export it from the molecule package:
 
 ```python
-# coords/__init__.py
-from .my_topology import MyCoords
-__all__ = ["MyCoords"]
+# src/pyhami/molecules/<molecule>/coords/__init__.py
+from pyhami.coords import ValenceXY2
+__all__ = ["ValenceXY2"]
 ```
 
 CI checks that every coordinate system exported by `coords/` actually implements
@@ -455,9 +509,9 @@ Then verify it imports, evaluates, and differentiates:
 python -c "
 import jax, jax.numpy as jnp
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.<mol>.coords import <Coords>
+from pyhami.coords import <FamilyTopology>
 from pyhami.molecules.<mol>.pes import <YourPES>
-pes = <YourPES>(<Coords>(molecular_masses([...])))
+pes = <YourPES>(<FamilyTopology>(molecular_masses([...])))
 q = jnp.array([...])
 print('E   =', float(pes(q)))            # finite, in cm^-1
 print('grad=', jax.grad(pes)(q).shape)   # jax.grad / jax.hessian / jax.vmap all work

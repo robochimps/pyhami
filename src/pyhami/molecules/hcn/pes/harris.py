@@ -27,7 +27,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.pes import PES
-from pyhami.molecules.hcn.coords import JacobiCoords
+from pyhami.coords import JacobiXYZ
 
 jax.config.update("jax_enable_x64", True)
 
@@ -682,9 +682,9 @@ class Harris(PES):
 
     Parameters
     ----------
-    coord_system : JacobiCoords
+    coord_system : JacobiXYZ
         Jacobi coordinate system for the HCN molecule.  Must be a
-        :class:`~pyhami.molecules.hcn.coords.JacobiCoords` instance
+        :class:`~pyhami.coords.JacobiXYZ` instance
         (typically built with H, C, N masses).
 
     Examples
@@ -692,11 +692,11 @@ class Harris(PES):
     ::
 
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.molecules.hcn.coords import JacobiCoords
+        from pyhami.coords import JacobiXYZ
         from pyhami.molecules.hcn.pes import Harris
         import jax, jax.numpy as jnp
 
-        coords = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+        coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
         pes    = Harris(coords)
 
         q = jnp.array([1.1528, 1.6857, 0.0])      # r [Å], R [Å], gamma [rad]
@@ -705,9 +705,9 @@ class Harris(PES):
         batch_e  = jax.jit(jax.vmap(pes))(q[None]) # (N,) [cm⁻¹]
     """
 
-    _coord_system_type = JacobiCoords
+    _coord_system_type = JacobiXYZ
 
-    def __init__(self, coord_system: JacobiCoords) -> None:
+    def __init__(self, coord_system: JacobiXYZ) -> None:
         super().__init__(coord_system)
 
     def __call__(self, q: jax.Array) -> jax.Array:
@@ -738,7 +738,7 @@ class Harris(PES):
 
 if __name__ == '__main__':
     from pyhami.masses import molecular_masses, Atom
-    _coords = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    _coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes = Harris(_coords)
     # Reference geometry: (smallr=2.228551927 Bohr, bigr=2.411733056 Bohr,
     # xgamma=0.428692561) — converted here to the canonical Å/rad convention.

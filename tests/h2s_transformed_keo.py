@@ -16,7 +16,7 @@ import numpy as np
 from numpy.polynomial.hermite import hermgauss
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords, H2SLinearTransformation
+from pyhami.molecules.h2s.coords import ValenceXY2, H2SLinearTransformation
 from pyhami.molecules.h2s.pes import Tyuterev
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
@@ -24,7 +24,7 @@ from pyhami.core.coords import TransformedCoordinateSystem
 jax.config.update("jax_enable_x64", True)
 
 masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-base_coords = XYZCoords(masses)
+base_coords = ValenceXY2(masses)
 
 
 def test_linear_transform_roundtrip():
@@ -63,26 +63,26 @@ def test_pes_construction_accepts_transformed():
 
 def test_pes_construction_rejects_wrong_base():
     """Tyuterev rejects a TransformedCoordinateSystem wrapping a wrong base type."""
-    from pyhami.molecules.hcn.coords import JacobiCoords
+    from pyhami.coords import JacobiXYZ
     from pyhami.masses import molecular_masses, Atom
     transf     = H2SLinearTransformation()
-    wrong_base = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    wrong_base = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
     try:
         Tyuterev(TransformedCoordinateSystem(wrong_base, transf))
         raise AssertionError("Expected TypeError was not raised")
     except TypeError:
         pass
-    print("  ✓ Tyuterev rejects TransformedCoordinateSystem(JacobiCoords, ...)")
+    print("  ✓ Tyuterev rejects TransformedCoordinateSystem(JacobiXYZ, ...)")
 
 
 def test_pes_construction_unchanged_for_base():
-    """Tyuterev(XYZCoords) still works and _transf is None."""
+    """Tyuterev(ValenceXY2) still works and _transf is None."""
     pes = Tyuterev(base_coords)
     assert pes._transf is None, "_transf should be None for physical coords"
     q_phys = jnp.array([1.3358387, 1.3358387, 1.61042427])
     energy = pes(q_phys)
     assert jnp.isfinite(energy), "Energy is not finite"
-    print(f"  ✓ Tyuterev(XYZCoords) unchanged, V(eq) = {float(energy):.6f} cm⁻¹")
+    print(f"  ✓ Tyuterev(ValenceXY2) unchanged, V(eq) = {float(energy):.6f} cm⁻¹")
 
 
 def test_pes_consistency():

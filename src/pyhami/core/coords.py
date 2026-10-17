@@ -76,7 +76,9 @@ def _register_pytree(cls: type) -> None:
 class CoordinateSystem(ABC):
     """Maps internal coordinates q to CoM-frame Cartesian coordinates.
 
-    Subclass this for each molecular topology (XYZ, XYZT, X2YZ, X3Y, …).
+    Subclass this for each coordinate family and molecular topology; ready-made
+    classes live in :mod:`pyhami.coords` and are named
+    ``<Family><Topology>[<Variant>]`` (e.g. ``ValenceXY2``, ``JacobiXYZ``).
     Masses are stored at construction time — no global state.
 
     Subclasses implement :meth:`to_cartesian`, which only has to describe
@@ -117,8 +119,11 @@ class CoordinateSystem(ABC):
     Implement :meth:`to_cartesian` as a pure JAX function; all transforms
     (``jit``, ``grad``, ``vmap``, ``jacfwd``) will work through it::
 
-        class XYZCoords(CoordinateSystem):
+        class ValenceXY2(CoordinateSystem):
             units = ("angstrom", "angstrom", "radian")
+            coordinate_names = ("r1", "r2", "alpha")
+            atom_order = ("X", "Y1", "Y2")
+            frame = "bisector"
 
             def to_cartesian(self, q):
                 r1, r2, a = q
@@ -128,8 +133,38 @@ class CoordinateSystem(ABC):
     #: Unit label for each degree of freedom.  Subclasses must set this.
     units: tuple[str, ...] | None = None
 
+    #: Name of each degree of freedom, in the order of ``q``, e.g.
+    #: ``("r1", "r2", "alpha")``.
+    coordinate_names: tuple[str, ...] | None = None
+
+    #: Role of each atom, in the order of the rows of the Cartesian output
+    #: and of ``masses``, e.g. ``("X", "Y1", "Y2")`` for an XY2 molecule.
+    atom_order: tuple[str, ...] | None = None
+
+    #: Body-fixed frame of the Cartesian output, e.g. ``"bisector"``.
+    frame: str | None = None
+
     def __init__(self, masses) -> None:
         self.masses = jnp.asarray(masses, dtype=jnp.float64)
+
+    def __repr__(self) -> str:
+        parts = []
+        if self.coordinate_names is not None:
+            units = self.units or (None,) * len(self.coordinate_names)
+            abbrev = {"angstrom": "Å", "radian": "rad"}
+            parts.append(
+                "q=("
+                + ", ".join(
+                    f"{n}[{abbrev.get(u, u)}]" if u else n
+                    for n, u in zip(self.coordinate_names, units)
+                )
+                + ")"
+            )
+        if self.atom_order is not None:
+            parts.append(f"atoms=({', '.join(self.atom_order)})")
+        if self.frame is not None:
+            parts.append(f"frame={self.frame}")
+        return f"{type(self).__name__}({', '.join(parts)})"
 
     @abstractmethod
     def to_cartesian(self, q: jax.Array) -> jax.Array:
@@ -304,6 +339,19 @@ class TransformedCoordinateSystem(CoordinateSystem):
         super().__init__(base.masses)
         self.base = base
         self.transform = transform
+
+    @property
+    def frame(self) -> str | None:
+        """Body-fixed frame of the base coordinate system."""
+        return self.base.frame
+
+    @property
+    def atom_order(self) -> tuple[str, ...] | None:
+        """Atom order of the base coordinate system."""
+        return self.base.atom_order
+
+    def __repr__(self) -> str:
+        return f"TransformedCoordinateSystem({self.base!r}, {type(self.transform).__name__})"
 
     def to_cartesian(self, q_new: jax.Array) -> jax.Array:
         return self.base(self.transform.inverse(q_new))
@@ -513,8 +561,8 @@ class CoordinateChange(CoordinateTransformation):
     coordinates while working in another, e.g. a Z-matrix with a different
     connectivity::
 
-        old    = XYZCoords(masses)                        # coordinates of the PES
-        new    = ZMatrixCoords(masses, zmat)              # coordinates you want
+        old    = ValenceXY2(masses)                        # coordinates of the PES
+        new    = ZMatrix(masses, zmat)                     # coordinates you want
         coords = TransformedCoordinateSystem(old, CoordinateChange(old, new))
         keo    = KEO(coords)                              # KEO in the new coordinates
         pes    = Tyuterev(coords)                         # PES in the new coordinates

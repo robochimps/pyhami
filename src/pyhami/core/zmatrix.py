@@ -2,7 +2,7 @@
 
 A Z-matrix builds a molecule one atom at a time from bond lengths, bond
 angles and dihedral angles, each defined relative to atoms already placed.
-The user supplies only the connectivity; :class:`ZMatrixCoords` turns it into
+The user supplies only the connectivity; :class:`ZMatrix` turns it into
 a :class:`~pyhami.core.coords.CoordinateSystem`, so any molecule can be set
 up without writing a dedicated class::
 
@@ -13,7 +13,7 @@ up without writing a dedicated class::
         (0, 1),       # H1  bonded to O1, angle with O2           → r(H1-O1), a(H1-O1-O2)
         (1, 0, 2),    # H2  bonded to O2, angle with O1, dihedral with H1
     ]                 #                         → r(H2-O2), a(H2-O2-O1), d(H2-O2-O1-H1)
-    coords = ZMatrixCoords(masses, zmat)
+    coords = ZMatrix(masses, zmat)
     coords.coordinate_names   # ('r(1,0)', 'r(2,0)', 'a(2,0,1)', 'r(3,1)', 'a(3,1,0)', 'd(3,1,0,2)')
 
 Placement (before the centre-of-mass shift applied by the base class):
@@ -36,7 +36,7 @@ the pyhami convention (Å, radians).
 Limitations
 -----------
 * A dihedral (i, j, k, l) is undefined when its three reference atoms j, k,
-  l are collinear.  :meth:`ZMatrixCoords.check` reports how close a set of
+  l are collinear.  :meth:`ZMatrix.check` reports how close a set of
   geometries comes to that; pass ``q_ref`` at construction to be warned.
 * Symmetrised coordinates (e.g. the s4, s5, τ of NH₃) are not Z-matrix
   variables; build them with a :class:`~pyhami.core.coords.CoordinateTransformation`
@@ -58,7 +58,7 @@ from pyhami.core.coords import CoordinateSystem
 
 jax.config.update("jax_enable_x64", True)
 
-__all__ = ["ZMatrixCoords", "bond_angle", "dihedral_angle"]
+__all__ = ["ZMatrix", "bond_angle", "dihedral_angle"]
 
 
 def _unit(v: jax.Array) -> jax.Array:
@@ -79,7 +79,7 @@ def dihedral_angle(a: jax.Array, b: jax.Array, c: jax.Array, d: jax.Array) -> ja
     return jnp.arctan2(jnp.dot(jnp.cross(b1, v), w), jnp.dot(v, w))
 
 
-class ZMatrixCoords(CoordinateSystem):
+class ZMatrix(CoordinateSystem):
     """Internal coordinates defined by a Z-matrix connectivity table.
 
     Parameters
@@ -101,6 +101,8 @@ class ZMatrixCoords(CoordinateSystem):
         Malformed Z-matrix (wrong row length, forward or repeated indices,
         number of rows ≠ number of masses).
     """
+
+    frame = "zmatrix"   # atom 0 at origin, atom 1 on +z, atom 2 in the xz plane
 
     def __init__(self, masses, zmatrix: Sequence[Sequence[int]], *, q_ref=None) -> None:
         super().__init__(masses)
@@ -139,7 +141,7 @@ class ZMatrixCoords(CoordinateSystem):
             min_sin = self.check(q_ref)["min_sin_reference_angle"]
             if min_sin < 1e-2:
                 warnings.warn(
-                    "ZMatrixCoords: a dihedral's reference atoms are nearly collinear at "
+                    "ZMatrix: a dihedral's reference atoms are nearly collinear at "
                     f"q_ref (min |sin| of the reference angle = {min_sin:.2e}); the "
                     "dihedral is ill-defined there.  Consider a different Z-matrix "
                     "or a dummy atom.",
@@ -212,3 +214,16 @@ class ZMatrixCoords(CoordinateSystem):
             ]))
 
         return {"min_sin_reference_angle": float(jnp.min(jax.vmap(min_sin)(q_batch)))}
+
+
+def __getattr__(name):
+    # Deprecated alias kept for one release (see CONTRIBUTING.md, "Naming coordinate systems").
+    if name == "ZMatrixCoords":
+        import warnings
+        warnings.warn(
+            "ZMatrixCoords is deprecated; use pyhami.coords.ZMatrix",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return ZMatrix
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

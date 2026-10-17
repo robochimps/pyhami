@@ -10,7 +10,7 @@ Run from the repo root:
 
 Both implementations share the identical calling convention:
 
-    coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
     pes = Tyuterev(coords)           # or TyuterevFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(coords)   # (N, 3) → (N,)
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(coords)
@@ -43,7 +43,7 @@ except ImportError:
 
 try:
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.h2s.coords import XYZCoords
+    from pyhami.coords import ValenceXY2
     from pyhami.molecules.h2s.pes import Tyuterev, TyuterevFortran
 except ModuleNotFoundError:
     sys.exit(
@@ -51,7 +51,7 @@ except ModuleNotFoundError:
         "    PYTHONPATH=. python tests/benchmark.py"
     )
 
-_coords      = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+_coords      = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
 _pes_jax     = Tyuterev(_coords)
 _pes_fortran = TyuterevFortran(_coords)
 

@@ -2,8 +2,9 @@
 
 Base geometry
 -------------
-:class:`XYZCoords` — standard bond-length / bond-angle internal coordinates,
-  q = (r1, r2, alpha).
+:class:`~pyhami.coords.ValenceXY2` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [S, H, H].
+
+``XYZCoords`` is a deprecated alias of :class:`~pyhami.coords.ValenceXY2`.
 
 Named transformations
 ---------------------
@@ -17,8 +18,12 @@ Named transformations
   weights are downloaded from the pinned HuggingFace repository on first use
   and served from the local cache thereafter.
 """
-from .xyz import XYZCoords
+from pyhami.coords import ValenceXY2
 from .linear_opt import H2SLinearOptTransformation
 from .iresnet import H2SIResNetTransformation
-from .linear import H2SLinearTransformation as H2SLinearTransformation
-__all__ = ["XYZCoords", "H2SLinearTransformation", "H2SIResNetTransformation", "H2SLinearOptTransformation"]
+from .linear import H2SLinearTransformation
+from pyhami.core._deprecation import deprecated_aliases
+
+__all__ = ["ValenceXY2", "H2SLinearTransformation", "H2SIResNetTransformation", "H2SLinearOptTransformation"]
+
+__getattr__ = deprecated_aliases(__name__, {"XYZCoords": ValenceXY2})

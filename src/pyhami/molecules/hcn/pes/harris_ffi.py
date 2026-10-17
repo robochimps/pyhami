@@ -4,7 +4,7 @@ Provides :class:`HarrisFortran`, which has the identical public interface
 to the pure-JAX :class:`~pyhami.molecules.hcn.pes.Harris` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
-    coords = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes = HarrisFortran(coords)
     energy   = pes(q)                          # q: (3,) [Å, rad] → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (3,) [cm⁻¹/Å, cm⁻¹/Å, cm⁻¹/rad]
@@ -37,7 +37,7 @@ import platform
 from pathlib import Path
 
 from pyhami.core.pes import FortranPES
-from pyhami.molecules.hcn.coords import JacobiCoords
+from pyhami.coords import JacobiXYZ
 
 # Degrees of freedom for HCN Jacobi coords: r, R, gamma
 _DOF = 3
@@ -54,7 +54,7 @@ class HarrisFortran(FortranPES):
     Drop-in replacement for :class:`~pyhami.molecules.hcn.pes.Harris`.
     Accepts the same canonical Å/rad coordinates and returns cm⁻¹::
 
-        coords = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+        coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
         pes = HarrisFortran(coords)
         energy   = pes(q)                        # q: (3,) [Å, rad] → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)              # (3,) [cm⁻¹/Å, cm⁻¹/Å, cm⁻¹/rad]
@@ -62,9 +62,9 @@ class HarrisFortran(FortranPES):
 
     Parameters
     ----------
-    coord_system : JacobiCoords
+    coord_system : JacobiXYZ
         Jacobi coordinate system for the HCN molecule.  Must be a
-        :class:`~pyhami.molecules.hcn.coords.JacobiCoords` instance.
+        :class:`~pyhami.coords.JacobiXYZ` instance.
 
     The Fortran source (``VQZANO+.f90``) is differentiated at compile
     time by Enzyme.  The XLA FFI bridge (``ffi_bridge_hcn.cpp``) passes
@@ -78,9 +78,9 @@ class HarrisFortran(FortranPES):
         Run ``cd pyhami && bash build_all.sh`` to build it.
     """
 
-    _coord_system_type = JacobiCoords
+    _coord_system_type = JacobiXYZ
 
-    def __init__(self, coord_system: JacobiCoords) -> None:
+    def __init__(self, coord_system: JacobiXYZ) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
                 f"libpes_ffi_hcn_harris.{_LIBEXT} not found at {_LIBPATH}.\n"

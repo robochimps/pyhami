@@ -2,13 +2,13 @@
 
 Usage::
 
-    from pyhami.molecules.h2s.coords import XYZCoords
+    from pyhami.coords import ValenceXY2
     from pyhami.masses import molecular_masses, Atom
     from pyhami.core.keo import KEO
     import jax, jax.numpy as jnp
 
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    keo    = KEO(XYZCoords(masses))
+    keo    = KEO(ValenceXY2(masses))
 
     q      = jnp.array([1.34, 1.34, 1.63])   # r1, r2, alpha (Å, rad)
     G      = jax.jit(keo.Gmat)(q)             # (9, 9) in cm⁻¹; vibrational block G[:3, :3]
@@ -221,18 +221,18 @@ class JacobiKEO(KEO):
     * **m1, m2** — the diatomic sub-unit (e.g. C, N in HCN)
 
     and whose internal coordinates are **q = (r, R, gamma)** matching the
-    :class:`~pyhami.molecules.hcn.coords.JacobiCoords` convention.
+    :class:`~pyhami.coords.JacobiXYZ` convention.
 
     Examples
     --------
     ::
 
-        from pyhami.molecules.hcn.coords import JacobiCoords
+        from pyhami.coords import JacobiXYZ
         from pyhami.masses import molecular_masses, Atom
         from pyhami.core.keo import JacobiKEO
 
         masses = molecular_masses([Atom.H, Atom.C, Atom.N])
-        keo    = JacobiKEO(JacobiCoords(masses))
+        keo    = JacobiKEO(JacobiXYZ(masses))
 
         q = jnp.array([1.065, 2.014, 0.0])   # linear geometry — no NaN
         G = jax.jit(keo.Gmat)(q)

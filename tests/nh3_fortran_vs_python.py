@@ -3,12 +3,12 @@
 Both backends share the identical calling convention::
 
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = X3YCoords(masses)
+    coords = MorbidXY3(masses)
     pes = Polyansky(coords)           # or PolyanskiFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(q_batch)           # (N, 6) → (N,)  [cm⁻¹]
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(q_batch) # (N, 6) → (N, 6)
 
-Coordinate convention (MORBID / X3YCoords)::
+Coordinate convention (MORBID / MorbidXY3)::
 
     q = (r1 [Å], r2 [Å], r3 [Å], s4 [rad], s5 [rad], tau [rad])
     tau = 0  →  planar (D₃h) geometry
@@ -45,7 +45,7 @@ from numpy.polynomial.hermite import hermgauss
 from scipy import optimize
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.nh3.coords import X3YCoords
+from pyhami.coords import MorbidXY3
 from pyhami.core.keo import KEO
 from pyhami.molecules.nh3.pes import Polyansky, PolyanskiFortran
 
@@ -56,7 +56,7 @@ if __name__ == "__main__":
 
     # ── Coordinate system, KEO, and PES instances ─────────────────────────────
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = X3YCoords(masses)
+    coords = MorbidXY3(masses)
     keo    = KEO(coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))

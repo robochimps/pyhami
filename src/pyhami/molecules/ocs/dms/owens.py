@@ -20,7 +20,7 @@ import numpy as np
 from jax import numpy as jnp
 
 from pyhami.core.dms import DipoleSurface
-from pyhami.molecules.ocs.coords import XYZCoords
+from pyhami.coords import ValenceXYZ
 
 jax.config.update("jax_enable_x64", True)
 
@@ -747,7 +747,7 @@ PARAMS_VAL = np.array([float(elem) for elem in PARAMS_STRING.split()[3::4]])
 
 # Input in valence-bond coordinates is assumed
 def _dipole(q, q_to_cartesian):
-    xyz = q_to_cartesian(q)  # OCS XYZCoords order: C, O, S
+    xyz = q_to_cartesian(q)  # OCS ValenceXYZ order: C, O, S
     xyz_C = xyz[0]
     xyz = xyz - xyz_C
 
@@ -793,7 +793,7 @@ class Owens(DipoleSurface):
 
     Interface consistent with the framework::
 
-        coords = XYZCoords(molecular_masses([Atom.C, Atom.O, Atom.S]))
+        coords = ValenceXYZ(molecular_masses([Atom.C, Atom.O, Atom.S]))
         dms = Owens(coords)
         mu       = dms(q)                          # q: (3,) → (3,) [Debye]
         batch_mu = jax.jit(jax.vmap(dms))(q_batch) # (N, 3) → (N, 3)
@@ -805,13 +805,13 @@ class Owens(DipoleSurface):
     Parameters
     ----------
     coord_system : CoordinateSystem
-        OCS :class:`~pyhami.molecules.ocs.coords.XYZCoords` (or a
+        OCS :class:`~pyhami.coords.ValenceXYZ` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
         one).  Used for type validation, the Cartesian embedding, and
         transparent transformed-coordinate support.
     """
 
-    _coord_system_type = XYZCoords
+    _coord_system_type = ValenceXYZ
 
     def __init__(self, coord_system) -> None:
         super().__init__(coord_system)

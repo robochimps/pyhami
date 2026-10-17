@@ -1,4 +1,4 @@
 Internal coordinate definitions for formic acid (HCOOH)
 ---
 
-- [cartesian.py](cartesian.py) implements Cartesian coordinates 
+- `pyhami.coords.Cartesian` ([source](../../../coords/cartesian.py)) implements Cartesian coordinates 

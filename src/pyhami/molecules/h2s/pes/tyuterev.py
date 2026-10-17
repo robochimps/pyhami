@@ -19,7 +19,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.pes import PES
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 
 jax.config.update("jax_enable_x64", True)
 
@@ -339,9 +339,9 @@ class Tyuterev(PES):
 
     Parameters
     ----------
-    coord_system : XYZCoords
+    coord_system : ValenceXY2
         XYZ coordinate system for the H₂S molecule.  Must be an
-        :class:`~pyhami.molecules.h2s.coords.XYZCoords` instance
+        :class:`~pyhami.coords.ValenceXY2` instance
         (typically built with S, H, H masses).
 
     Notes
@@ -367,11 +367,11 @@ class Tyuterev(PES):
     ::
 
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.molecules.h2s.coords import XYZCoords
+        from pyhami.coords import ValenceXY2
         from pyhami.molecules.h2s.pes import Tyuterev
         import jax, jax.numpy as jnp
 
-        coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+        coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
         pes = Tyuterev(coords)
         q = jnp.array([1.3359007, 1.3359007, jnp.deg2rad(92.265883)])
         pes(q)                              # energy at equilibrium [cm⁻¹]
@@ -379,9 +379,9 @@ class Tyuterev(PES):
         jax.vmap(pes)(q[None].repeat(4, axis=0))    # batch evaluation
     """
 
-    _coord_system_type = XYZCoords
+    _coord_system_type = ValenceXY2
 
-    def __init__(self, coord_system: XYZCoords) -> None:
+    def __init__(self, coord_system: ValenceXY2) -> None:
         super().__init__(coord_system)
 
     def __call__(self, q: jax.Array) -> jax.Array:

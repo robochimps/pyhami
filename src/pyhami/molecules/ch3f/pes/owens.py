@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from pyhami.core.pes import PES
-from pyhami.molecules.ch3f.coords import RAlphaSymTau
+from pyhami.coords import ValenceZXY3SymTau
 
 jax.config.update("jax_enable_x64", True)
 
@@ -511,7 +511,7 @@ class Owens(PES):
     Input: local — (9,) valence (r/alpha/sym-tau) coordinates [Å, rad].
     Output: energy [cm⁻¹].
     """
-    _coord_system_type = RAlphaSymTau
+    _coord_system_type = ValenceZXY3SymTau
 
     def __call__(self, q):
         y = _build_y(q)

@@ -1,4 +1,4 @@
-"""Tests for pyhami.core.zmatrix (ZMatrixCoords) and coords.CoordinateChange.
+"""Tests for pyhami.core.zmatrix (ZMatrix) and coords.CoordinateChange.
 
 Pure JAX: no Fortran libraries needed.
 
@@ -22,10 +22,10 @@ from pyhami.masses import molecular_masses as mm, Atom as A
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, CoordinateChange
 from pyhami.core.frames import Eckart
-from pyhami.core.zmatrix import ZMatrixCoords, bond_angle, dihedral_angle
-from pyhami.molecules.h2s.coords import XYZCoords as H2S
-from pyhami.molecules.h2o2.coords import XYZTCoords
-from pyhami.molecules.h2co.coords import X2YZCoords
+from pyhami.core.zmatrix import ZMatrix, bond_angle, dihedral_angle
+from pyhami.molecules.h2s.coords import ValenceXY2 as H2S
+from pyhami.coords import ValenceX2Y2
+from pyhami.coords import ValenceZXY2
 from pyhami.molecules.h2s.pes import Tyuterev
 
 jax.config.update("jax_enable_x64", True)
@@ -57,15 +57,15 @@ def _displaced(q, n=3, scale=0.04, seed=0):
 ])
 def test_invalid_zmatrix(zmat, match):
     with pytest.raises(ValueError, match=match):
-        ZMatrixCoords(H2O2_MASSES, zmat)
+        ZMatrix(H2O2_MASSES, zmat)
 
 
 def test_names_units_ndof():
-    z = ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT)
+    z = ZMatrix(H2O2_MASSES, H2O2_ZMAT)
     assert z.coordinate_names == ("r(1,0)", "r(2,0)", "a(2,0,1)", "r(3,1)", "a(3,1,0)", "d(3,1,0,2)")
     assert z.units == ("angstrom", "angstrom", "radian", "angstrom", "radian", "radian")
     assert z.n_dof == 3 * 4 - 6
-    assert ZMatrixCoords(mm([A.H, A.H]), [(), (0,)]).n_dof == 1
+    assert ZMatrix(mm([A.H, A.H]), [(), (0,)]).n_dof == 1
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ def test_names_units_ndof():
 # ---------------------------------------------------------------------------
 
 def test_placement_conventions():
-    z = ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT)
+    z = ZMatrix(H2O2_MASSES, H2O2_ZMAT)
     raw = z.to_cartesian(H2O2_Q)
     np.testing.assert_allclose(raw[0], 0.0, atol=1e-15)                 # atom 0 at origin
     np.testing.assert_allclose(raw[1, :2], 0.0, atol=1e-15)             # atom 1 on z
@@ -97,7 +97,7 @@ def test_dihedral_sign_is_iupac():
     (CH3F_MASSES, CH3F_ZMAT, CH3F_Q),
 ])
 def test_geometry_reproduces_q(masses, zmat, q0):
-    z = ZMatrixCoords(masses, zmat)
+    z = ZMatrix(masses, zmat)
     for q in _displaced(q0):
         xyz = z(q)
         n = 0
@@ -123,9 +123,9 @@ def test_geometry_reproduces_q(masses, zmat, q0):
 HAND_WRITTEN = {
     "h2s": (H2S(mm([A.S, A.H, A.H])), [(), (0,), (0, 1)], [1.40, 1.30, 1.75],
             lambda q: q),
-    "h2o2": (XYZTCoords(H2O2_MASSES), H2O2_ZMAT, [1.45, 0.97, 0.95, 1.75, 1.80, 1.95],
+    "h2o2": (ValenceX2Y2(H2O2_MASSES), H2O2_ZMAT, [1.45, 0.97, 0.95, 1.75, 1.80, 1.95],
              lambda q: jnp.array([q[0], q[1], q[3], q[2], q[4], -q[5]])),
-    "h2co": (X2YZCoords(mm([A.C, A.O, A.H, A.H])), [(), (0,), (0, 1), (0, 1, 2)],
+    "h2co": (ValenceZXY2(mm([A.C, A.O, A.H, A.H])), [(), (0,), (0, 1), (0, 1, 2)],
              [1.21, 1.10, 1.11, 2.10, 2.14, 3.0],
              lambda q: jnp.array([q[0], q[1], q[3], q[2], q[4], -q[5]])),
 }
@@ -138,7 +138,7 @@ def _distances(xyz):
 @pytest.mark.parametrize("name", list(HAND_WRITTEN))
 def test_matches_hand_written_class(name):
     old, zmat, q0, to_z = HAND_WRITTEN[name]
-    z = ZMatrixCoords(old.masses, zmat)
+    z = ZMatrix(old.masses, zmat)
     nq = len(q0)
     for q in _displaced(jnp.array(q0), n=2):
         q_z = to_z(q)
@@ -161,7 +161,7 @@ def test_matches_hand_written_class(name):
 # ---------------------------------------------------------------------------
 
 def test_derivatives_vs_finite_differences():
-    z = ZMatrixCoords(CH3F_MASSES, CH3F_ZMAT)
+    z = ZMatrix(CH3F_MASSES, CH3F_ZMAT)
     q = CH3F_Q
     h = 1e-5
     J = jax.jacfwd(z)(q)
@@ -175,7 +175,7 @@ def test_derivatives_vs_finite_differences():
 
 
 def test_jit_vmap_and_frame():
-    z = ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT)
+    z = ZMatrix(H2O2_MASSES, H2O2_ZMAT)
     qs = _displaced(H2O2_Q, n=3)
     k = KEO(z)
     G_loop = np.stack([k.Gmat(q) for q in qs])
@@ -191,17 +191,17 @@ def test_jit_vmap_and_frame():
 # ---------------------------------------------------------------------------
 
 def test_check_and_warning_for_collinear_reference():
-    z = ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT)
+    z = ZMatrix(H2O2_MASSES, H2O2_ZMAT)
     assert z.check(H2O2_Q)["min_sin_reference_angle"] > 0.5
     q_lin = H2O2_Q.at[2].set(np.pi)            # H1–O1–O2 linear: H2's dihedral undefined
     assert z.check(q_lin)["min_sin_reference_angle"] < 1e-12
     with pytest.warns(UserWarning, match="collinear"):
-        ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT, q_ref=q_lin)
+        ZMatrix(H2O2_MASSES, H2O2_ZMAT, q_ref=q_lin)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT, q_ref=H2O2_Q)   # no warning
+        ZMatrix(H2O2_MASSES, H2O2_ZMAT, q_ref=H2O2_Q)   # no warning
     # no dihedrals -> nothing to check
-    assert ZMatrixCoords(mm([A.S, A.H, A.H]), [(), (0,), (0, 1)]).check(
+    assert ZMatrix(mm([A.S, A.H, A.H]), [(), (0,), (0, 1)]).check(
         jnp.array([1.3, 1.3, 1.6]))["min_sin_reference_angle"] == 1.0
 
 
@@ -213,7 +213,7 @@ def test_coordinate_change_pes_in_new_zmatrix():
     masses = mm([A.S, A.H, A.H])
     old = H2S(masses)
     # different connectivity: H2 bonded to H1  ->  q = (r(S-H1), r(H2-H1), a(H2-H1-S))
-    new = ZMatrixCoords(masses, [(), (0,), (1, 0)])
+    new = ZMatrix(masses, [(), (0,), (1, 0)])
     change = CoordinateChange(old, new)
     coords = TransformedCoordinateSystem(old, change)
 
@@ -232,4 +232,4 @@ def test_coordinate_change_pes_in_new_zmatrix():
 
 def test_coordinate_change_rejects_different_atoms():
     with pytest.raises(ValueError, match="same atoms"):
-        CoordinateChange(H2S(mm([A.S, A.H, A.H])), ZMatrixCoords(H2O2_MASSES, H2O2_ZMAT))
+        CoordinateChange(H2S(mm([A.S, A.H, A.H])), ZMatrix(H2O2_MASSES, H2O2_ZMAT))

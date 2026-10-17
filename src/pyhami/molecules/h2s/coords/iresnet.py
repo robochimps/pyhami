@@ -10,14 +10,14 @@ Usage
 ::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.h2s.coords import XYZCoords, H2SIResNetTransformation
+    from pyhami.molecules.h2s.coords import ValenceXY2, H2SIResNetTransformation
     from pyhami.core.coords import TransformedCoordinateSystem
     from pyhami.molecules.h2s.pes import Tyuterev
     from pyhami.core.keo import KEO
 
     masses        = molecular_masses([Atom.S, Atom.H, Atom.H])
     transf        = H2SIResNetTransformation()
-    transf_coords = TransformedCoordinateSystem(XYZCoords(masses), transf)
+    transf_coords = TransformedCoordinateSystem(ValenceXY2(masses), transf)
     keo = KEO(transf_coords)
     pes = Tyuterev(transf_coords)
 

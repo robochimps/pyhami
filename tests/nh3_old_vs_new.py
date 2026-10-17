@@ -28,7 +28,7 @@ from numpy.polynomial.hermite import hermgauss
 from scipy import optimize
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.nh3.coords_x3y import X3YCoords
+from pyhami.molecules.nh3.coords_x3y import MorbidXY3
 from pyhami.core.keo import KEO
 from pyhami.molecules.nh3.pes import Polyansky
 from utils.nh3_polyansky import poten as potv   # old implementation; takes (r1,r2,r3,alpha1,alpha2,alpha3)
@@ -66,7 +66,7 @@ if __name__ == "__main__":
 
     # ── Coordinate system, KEO, and PES instances ─────────────────────────────
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = X3YCoords(masses)
+    coords = MorbidXY3(masses)
     keo    = KEO(coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))

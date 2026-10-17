@@ -54,7 +54,7 @@ from scipy import optimize
 jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 from pyhami.molecules.h2s.pes import Tyuterev
 from pyhami.core.keo import KEO
@@ -70,7 +70,7 @@ if __name__ == "__main__":
 
     # ── Molecular setup ───────────────────────────────────────────────────────
     masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = XYZCoords(masses)       # (r1, r2, alpha), bisector frame
+    base_coords = ValenceXY2(masses)       # (r1, r2, alpha), bisector frame
     transf      = H2SIResNetTransformation()
 
     # Equilibrium geometry (physical coordinates) — reference for the frame
@@ -87,7 +87,7 @@ if __name__ == "__main__":
     elif FRAME == "pas":
         frame_coords = PAS(base_coords, q_eq)
     elif FRAME == "bisector":
-        frame_coords = base_coords        # frame built into XYZCoords
+        frame_coords = base_coords        # frame built into ValenceXY2
     else:
         raise ValueError(f"unknown frame {FRAME!r}; use eckart, pas or bisector")
 

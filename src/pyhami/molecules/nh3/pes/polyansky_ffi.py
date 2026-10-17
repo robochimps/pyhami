@@ -5,18 +5,18 @@ to the pure-JAX :class:`~pyhami.molecules.nh3.pes.Polyansky` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.nh3.coords import X3YCoords
+    from pyhami.coords import MorbidXY3
     from pyhami.molecules.nh3.pes import PolyanskiFortran
 
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = X3YCoords(masses)
+    coords = MorbidXY3(masses)
     pes    = PolyanskiFortran(coords)
     energy   = pes(q)                          # q: (6,) MORBID → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (6,)
     hessian  = jax.hessian(pes)(q)             # (6, 6)
     batch_e  = jax.jit(jax.vmap(pes))(q_batch) # (N, 6) → (N,)
 
-Public coordinate convention (MORBID / X3YCoords — same as :class:`Polyansky`)::
+Public coordinate convention (MORBID / MorbidXY3 — same as :class:`Polyansky`)::
 
     q[0] = r1    — N-H1 bond length           [Å]
     q[1] = r2    — N-H2 bond length           [Å]
@@ -56,7 +56,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.pes import FortranPES
-from pyhami.molecules.nh3.coords import X3YCoords
+from pyhami.coords import MorbidXY3
 
 # Degrees of freedom for NH3 MORBID coords: r1, r2, r3, s4, s5, tau
 _DOF = 6
@@ -79,7 +79,7 @@ class PolyanskiFortran(FortranPES):
     returns energy in cm^-1::
 
         masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-        coords = X3YCoords(masses)
+        coords = MorbidXY3(masses)
         pes    = PolyanskiFortran(coords)
         energy   = pes(q)                        # q: (6,) -> scalar [cm^-1]
         gradient = jax.grad(pes)(q)              # (6,) [cm^-1/A, cm^-1/rad, ...]
@@ -87,9 +87,9 @@ class PolyanskiFortran(FortranPES):
 
     Parameters
     ----------
-    coord_system : X3YCoords
+    coord_system : MorbidXY3
         MORBID coordinate system for the NH3 molecule.  Must be an
-        :class:`~pyhami.molecules.nh3.coords.X3YCoords` instance.
+        :class:`~pyhami.coords.MorbidXY3` instance.
 
     The Fortran source (``polyansky.f90``) is differentiated at compile time
     by Enzyme.  The XLA FFI bridge (``ffi_bridge_nh3.cpp``) passes
@@ -103,9 +103,9 @@ class PolyanskiFortran(FortranPES):
         Run ``cd pyhami && bash build_all.sh nh3`` to build it.
     """
 
-    _coord_system_type = X3YCoords
+    _coord_system_type = MorbidXY3
 
-    def __init__(self, coord_system: X3YCoords) -> None:
+    def __init__(self, coord_system: MorbidXY3) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
                 f"libpes_ffi_nh3_polyansky.{_LIBEXT} not found at {_LIBPATH}.\n"

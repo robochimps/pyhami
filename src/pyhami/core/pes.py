@@ -28,16 +28,16 @@ PES stores the inverse transform and automatically applies it before
 every ``__call__``.  No changes to subclass code are needed::
 
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes = Tyuterev(transf_coords)   # accepted — base is XYZCoords ✓
+    pes = Tyuterev(transf_coords)   # accepted — base is ValenceXY2 ✓
     energy = pes(q_tilde)           # q_tilde → q_physical → poten(q) internally
 
 Usage::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.hcn.coords import JacobiCoords
+    from pyhami.coords import JacobiXYZ
     from pyhami.molecules.hcn.pes import Harris, HarrisFortran
 
-    coords = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes = Harris(coords)           # or HarrisFortran(coords)
 
     energy   = pes(q)               # scalar [cm⁻¹], q shape (n_dof,) [Å, rad]

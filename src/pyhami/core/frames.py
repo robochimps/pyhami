@@ -11,7 +11,7 @@ Frames are themselves :class:`CoordinateSystem` objects, so they plug into
 :class:`~pyhami.core.keo.KEO` and compose with
 :class:`~pyhami.core.coords.TransformedCoordinateSystem`::
 
-    base   = XYZCoords(masses)
+    base   = ValenceXY2(masses)
     coords = Eckart(base, q_ref=q_eq)          # or PAS(base, q_ref=q_eq)
     keo    = KEO(coords)
 
@@ -100,6 +100,8 @@ class Frame(CoordinateSystem):
         self.base = base
         self.masses = base.masses
         self.units = base.units
+        self.coordinate_names = base.coordinate_names
+        self.atom_order = base.atom_order
         self.q_ref = jnp.asarray(q_ref, dtype=jnp.float64)
         self.xyz_ref = base(self.q_ref)
 
@@ -206,6 +208,8 @@ class Eckart(Frame):
     ValueError
         Linear (or near-linear) reference geometry.
     """
+
+    frame = "eckart"
 
     def __init__(
         self,
@@ -340,6 +344,8 @@ class PAS(Frame):
     ValueError
         Degenerate principal moments at the reference geometry.
     """
+
+    frame = "pas"
 
     def __init__(
         self,
