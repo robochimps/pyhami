@@ -193,7 +193,7 @@ class KEO:
 
         det  = self._Detgmat(q)
         ddet = jax.grad(self._Detgmat)(q)
-        hdet = jax.jacfwd(jax.jacfwd(self._Detgmat))(q)
+        hdet = jax.jacfwd(jax.grad(self._Detgmat))(q)
 
         pseudo1 = jnp.dot(ddet, jnp.dot(G, ddet)) / (det * det)
         pseudo2 = (
