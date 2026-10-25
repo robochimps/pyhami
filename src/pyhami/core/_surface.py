@@ -133,7 +133,7 @@ class _CoordSurface(ABC):
         function needs when it differentiates with respect to a trainable
         coordinate transformation::
 
-            pes = TyuterevFortran(base_coords)          # once, outside
+            pes = AzzamFortran(base_coords)          # once, outside
 
             def loss(transf):
                 tc = TransformedCoordinateSystem(base_coords, transf)

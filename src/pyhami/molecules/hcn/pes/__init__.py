@@ -1,5 +1,13 @@
 """Potential energy surfaces for HCN."""
-from .harris import Harris
-from .harris_ffi import HarrisFortran
+from .van_mourik import VanMourik
+from .van_mourik_ffi import VanMourikFortran
 
-__all__ = ["Harris", "HarrisFortran"]
+from pyhami.core._deprecation import deprecated_aliases
+
+__all__ = ["VanMourik", "VanMourikFortran"]
+
+# Renamed 2026-10: surfaces are named after the first author of the cited paper.
+__getattr__ = deprecated_aliases(
+    __name__, {"Harris": VanMourik, "HarrisFortran": VanMourikFortran},
+    public_module=__name__,
+)

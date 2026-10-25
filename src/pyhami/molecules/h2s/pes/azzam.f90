@@ -1,6 +1,6 @@
-! tyuterev_clean.f90 — Enzyme-clean, unified-ABI H2S Tyuterev (2013) PES.
+! azzam_clean.f90 — Enzyme-clean, unified-ABI H2S Azzam et al. (2016) PES.
 !
-! Derived from tyuterev.f90 (kept alongside for comparison). The numeric
+! Derived from azzam.f90 (kept alongside for comparison). The numeric
 ! kernel is byte-for-byte the original; only two things changed:
 !   1. the entry point is wrapped in the standard array ABI poten(x, f);
 !   2. the single commented-out debug `write` was removed.
@@ -11,13 +11,13 @@ subroutine poten(x, f)
    implicit none
    double precision, intent(in)  :: x(3)
    double precision, intent(out) :: f
-   call poten_tyuterev(f, x(1), x(2), x(3))
+   call poten_azzam(f, x(1), x(2), x(3))
 end subroutine poten
 
 !
 ! Defining potential energy function 
 !
-subroutine poten_tyuterev(f,r12,r32,theta)
+subroutine poten_azzam(f,r12,r32,theta)
    !
    implicit none
    !
@@ -346,4 +346,4 @@ endif
     !if (v0+v1+v2>50000.0) f = v0+v1+v2+vhh
 
 
-end subroutine poten_tyuterev
+end subroutine poten_azzam

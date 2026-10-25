@@ -1,19 +1,18 @@
 """NH₃ Polyansky (2016) PES — Fortran/Enzyme/FFI backend.
 
-Provides :class:`PolyanskiFortran`, which has the identical public interface
+Provides :class:`PolyanskyFortran`, which has the identical public interface
 to the pure-JAX :class:`~pyhami.molecules.nh3.pes.Polyansky` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
     from pyhami.masses import molecular_masses, Atom
     from pyhami.coords import MorbidXY3
-    from pyhami.molecules.nh3.pes import PolyanskiFortran
+    from pyhami.molecules.nh3.pes import PolyanskyFortran
 
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
     coords = MorbidXY3(masses)
-    pes    = PolyanskiFortran(coords)
+    pes    = PolyanskyFortran(coords)
     energy   = pes(q)                          # q: (6,) MORBID → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (6,)
-    hessian  = jax.hessian(pes)(q)             # (6, 6)
     batch_e  = jax.jit(jax.vmap(pes))(q_batch) # (N, 6) → (N,)
 
 Public coordinate convention (MORBID / MorbidXY3 — same as :class:`Polyansky`)::
@@ -71,7 +70,7 @@ _SQRT2 = 2.0 ** 0.5
 _SQRT6 = 6.0 ** 0.5
 
 
-class PolyanskiFortran(FortranPES):
+class PolyanskyFortran(FortranPES):
     """NH3 Polyansky (2016) PES -- Fortran/Enzyme/FFI backend.
 
     Drop-in replacement for :class:`~pyhami.molecules.nh3.pes.Polyansky`.
@@ -80,7 +79,7 @@ class PolyanskiFortran(FortranPES):
 
         masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
         coords = MorbidXY3(masses)
-        pes    = PolyanskiFortran(coords)
+        pes    = PolyanskyFortran(coords)
         energy   = pes(q)                        # q: (6,) -> scalar [cm^-1]
         gradient = jax.grad(pes)(q)              # (6,) [cm^-1/A, cm^-1/rad, ...]
         batch_e  = jax.jit(jax.vmap(pes))(batch)

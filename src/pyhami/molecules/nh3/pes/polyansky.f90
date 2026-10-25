@@ -15,7 +15,7 @@
 ! Unified ABI:  subroutine poten(x, f)
 !   x = (r1, r2, r3 [Å], alpha3, alpha2, alpha1 [rad], TROVE local order)
 !   f = energy [cm^-1].  (MORBID→valence-angle transform is done in the Python
-!   wrapper PolyanskiFortran.__call__.)
+!   wrapper PolyanskyFortran.__call__.)
 !
 ! ============================================================================
 !  [1/4] module accuracy

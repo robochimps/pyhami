@@ -320,7 +320,7 @@ class TransformedCoordinateSystem(CoordinateSystem):
     :class:`~pyhami.core.pes.TransformedPES` using the same transform::
 
         keo = KEO(transf_coords)
-        pes = TransformedPES(Tyuterev(base_coords), transf)
+        pes = TransformedPES(Azzam(base_coords), transf)
         # both keo and pes now accept q_new
 
     Parameters
@@ -565,7 +565,7 @@ class CoordinateChange(CoordinateTransformation):
         new    = ZMatrix(masses, zmat)                     # coordinates you want
         coords = TransformedCoordinateSystem(old, CoordinateChange(old, new))
         keo    = KEO(coords)                              # KEO in the new coordinates
-        pes    = Tyuterev(coords)                         # PES in the new coordinates
+        pes    = Azzam(coords)                         # PES in the new coordinates
 
     Requirements: both systems implement :meth:`CoordinateSystem.inverse`
     with rotation- and translation-invariant internal coordinates, list the

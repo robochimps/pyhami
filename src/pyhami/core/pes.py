@@ -28,21 +28,21 @@ PES stores the inverse transform and automatically applies it before
 every ``__call__``.  No changes to subclass code are needed::
 
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes = Tyuterev(transf_coords)   # accepted — base is ValenceXY2 ✓
+    pes = Azzam(transf_coords)   # accepted — base is ValenceXY2 ✓
     energy = pes(q_tilde)           # q_tilde → q_physical → poten(q) internally
 
 Usage::
 
     from pyhami.masses import molecular_masses, Atom
     from pyhami.coords import JacobiXYZ
-    from pyhami.molecules.hcn.pes import Harris, HarrisFortran
+    from pyhami.molecules.hcn.pes import VanMourik, VanMourikFortran
 
     coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
-    pes = Harris(coords)           # or HarrisFortran(coords)
+    pes = VanMourik(coords)           # or VanMourikFortran(coords)
 
     energy   = pes(q)               # scalar [cm⁻¹], q shape (n_dof,) [Å, rad]
     gradient = jax.grad(pes)(q)     # shape (n_dof,)
-    hessian  = jax.hessian(pes)(q)  # shape (n_dof, n_dof)
+    hessian  = jax.hessian(pes)(q)  # shape (n_dof, n_dof) — JAX-native backend only
     batch_e  = jax.jit(jax.vmap(pes))(q_batch)   # same for both backends
 """
 from __future__ import annotations
@@ -84,7 +84,7 @@ class PES(_CoordSurface):
     PES subclass code is completely unaware of the transformation::
 
         transf_coords = TransformedCoordinateSystem(base_coords, transf)
-        pes = Tyuterev(transf_coords)
+        pes = Azzam(transf_coords)
         energy = pes(q_tilde)   # dimensionless → physical → polynomial
 
     All JAX transforms work identically in both cases::
@@ -137,7 +137,7 @@ class FortranPES(PES):
 
     **Consistent user interface** — both backends work identically::
 
-        pes = HarrisFortran(coords)
+        pes = VanMourikFortran(coords)
         energy   = pes(q)                          # q: (n_dof,) [Å, rad] → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)                # (n_dof,)
         batch_e  = jax.jit(jax.vmap(pes))(coords)  # (N, n_dof) → (N,)

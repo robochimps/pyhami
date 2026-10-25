@@ -1,13 +1,14 @@
-"""HCN Harris (2002) VQZANO+ potential energy surface — JAX-native implementation.
+"""HCN van Mourik et al. (2001) VQZANO+ potential energy surface — JAX-native implementation.
 
 ``_potv`` is the module-level scalar PES function (internal, Bohr/cos convention).
-The :class:`Harris` class wraps it in the standard :class:`~pyhami.core.pes.PES`
+The :class:`VanMourik` class wraps it in the standard :class:`~pyhami.core.pes.PES`
 interface using the canonical Å/rad input convention.
 
 Reference:
-    G. J. Harris, O. L. Polyansky, J. Tennyson,
-    Astrophys. J. 578, 657 (2002).
-    https://doi.org/10.1086/342382
+    T. van Mourik, G. J. Harris, O. L. Polyansky, J. Tennyson,
+    A. G. Császár, P. J. Knowles,
+    J. Chem. Phys. 115, 3706 (2001).
+    https://doi.org/10.1063/1.1383586
 
 Public interface (canonical framework convention):
     q  = (r [Å], R [Å], gamma [rad])
@@ -18,7 +19,7 @@ Public interface (canonical framework convention):
 
 Internal convention (``_potv`` only — do not call directly):
     _potv takes (smallr [Bohr], bigR [Bohr], cos(gamma))
-    The :class:`Harris` and :class:`HarrisFortran` wrappers perform the
+    The :class:`VanMourik` and :class:`VanMourikFortran` wrappers perform the
     conversion transparently.
 """
 from __future__ import annotations
@@ -673,8 +674,8 @@ def _potv(coords):
     return pot
 
 
-class Harris(PES):
-    """HCN Harris (2002) VQZANO+ PES — JAX-native implementation.
+class VanMourik(PES):
+    """HCN van Mourik et al. (2001) VQZANO+ PES — JAX-native implementation.
 
     Accepts coordinates in the canonical framework convention (Å, rad) and
     returns energy in cm⁻¹.  Internal conversion to Bohr/cos(gamma) is
@@ -693,11 +694,11 @@ class Harris(PES):
 
         from pyhami.masses import molecular_masses, Atom
         from pyhami.coords import JacobiXYZ
-        from pyhami.molecules.hcn.pes import Harris
+        from pyhami.molecules.hcn.pes import VanMourik
         import jax, jax.numpy as jnp
 
         coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
-        pes    = Harris(coords)
+        pes    = VanMourik(coords)
 
         q = jnp.array([1.1528, 1.6857, 0.0])      # r [Å], R [Å], gamma [rad]
         energy   = pes(q)                           # scalar [cm⁻¹]
@@ -739,7 +740,7 @@ class Harris(PES):
 if __name__ == '__main__':
     from pyhami.masses import molecular_masses, Atom
     _coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
-    pes = Harris(_coords)
+    pes = VanMourik(_coords)
     # Reference geometry: (smallr=2.228551927 Bohr, bigr=2.411733056 Bohr,
     # xgamma=0.428692561) — converted here to the canonical Å/rad convention.
     import numpy as np
