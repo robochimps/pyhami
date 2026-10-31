@@ -3,13 +3,13 @@ The script loads optimized coordinates for H2S and finetune them to compute the
 vibrational spectra of D2S. 
 """
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
 
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 import sys
@@ -25,13 +25,13 @@ jax.config.update("jax_enable_x64", True)
 
 if __name__ == "__main__":
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = XYZCoords(masses)
+    base_coords = ValenceXY2(masses)
     #transf = H2SLinearOptTransformation()
     #transf = H2SLinearTransformation()
     
     transf = H2SIResNetTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes = Tyuterev(transf_coords)
+    pes = Azzam(transf_coords)
     keo = KEO(transf_coords)
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
 

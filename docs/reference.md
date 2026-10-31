@@ -3,21 +3,23 @@
 ## Implemented molecules
 
 Class names are the ones exported from `pyhami.molecules.<mol>.coords`, `.pes`
-and `.dms`. "Fortran" marks a Fortran/Enzyme backend, which needs the compiled
+and `.dms`. Coordinate systems are shared by all molecules of the same
+topology and live in `pyhami.coords`, named `<Family><Topology>[<Variant>]`
+(see CONTRIBUTING.md). "Fortran" marks a Fortran/Enzyme backend, which needs the compiled
 shared libraries (bundled in the pre-built wheels, or built with `build_all.sh`).
 Full citations are on the [front page](index).
 
 | Molecule | `<mol>` | Coordinates | PES | DMS | Coordinate transformations |
 |----------|---------|-------------|-----|-----|----------------------------|
-| Methyl fluoride CH₃F | `ch3f` | `RAlphaSymTau` (r, α, symmetrised τ) | `Owens` · `OwensFortran` (Fortran) | — | — |
-| Formaldehyde H₂CO | `h2co` | `X2YZCoords` (r_CO, r_CH1, r_CH2, α₁, α₂, τ) | `AlRefaie` | — | `H2COLinearTransformation` · `H2COIResNetTransformation` |
-| Water H₂O | `h2o` | `XYZCoords` (r₁, r₂, θ) | `Conway` | — | — |
-| Hydrogen peroxide H₂O₂ | `h2o2` | `XYZTCoords` (r_OO, r_OH1, r_OH2, α₁, α₂, τ) | `Polyansky` | — | — |
-| Hydrogen sulfide H₂S | `h2s` | `XYZCoords` (r₁, r₂, α) | `Tyuterev` · `TyuterevFortran` (Fortran) | `Azzam` | `H2SLinearTransformation` · `H2SLinearOptTransformation` · `H2SIResNetTransformation` |
-| Hydrogen cyanide HCN | `hcn` | `JacobiCoords` (r, R, γ) | `Harris` · `HarrisFortran` (Fortran) | — | `HCNIResNetTransformation` |
+| Methyl fluoride CH₃F | `ch3f` | `ValenceZXY3SymTau` (r, α, symmetrised τ) | `Owens` · `OwensFortran` (Fortran) | — | — |
+| Formaldehyde H₂CO | `h2co` | `ValenceZXY2` (r_CO, r_CH1, r_CH2, α₁, α₂, τ) | `AlRefaie` | — | `H2COLinearTransformation` · `H2COIResNetTransformation` |
+| Water H₂O | `h2o` | `ValenceXY2` (r₁, r₂, θ) | `Conway` | — | — |
+| Hydrogen peroxide H₂O₂ | `h2o2` | `ValenceX2Y2` (r_OO, r_OH1, r_OH2, α₁, α₂, τ) | `Polyansky` | — | — |
+| Hydrogen sulfide H₂S | `h2s` | `ValenceXY2` (r₁, r₂, α) | `Azzam` · `AzzamFortran` (Fortran) | `Azzam` | `H2SLinearTransformation` · `H2SLinearOptTransformation` · `H2SIResNetTransformation` |
+| Hydrogen cyanide HCN | `hcn` | `JacobiXYZ` (r, R, γ) | `VanMourik` · `VanMourikFortran` (Fortran) | — | `HCNIResNetTransformation` |
 | Formic acid HCOOH | `hcooh` | `Cartesian` (15 Cartesian coordinates) | `TewFortran` (Fortran) | — | — |
-| Ammonia NH₃ | `nh3` | `X3YCoords` (r₁, r₂, r₃, s₄, s₅, τ) | `Polyansky` · `PolyanskiFortran` (Fortran) | — | — |
-| Carbonyl sulfide OCS | `ocs` | `XYZCoords` (r_CO, r_CS, α) | `Owens` · `OwensHlRef` · `OwensVqzF12Ai` · `OwensVqzF12Ref` | `Owens` | — |
+| Ammonia NH₃ | `nh3` | `ValenceXY3Umbrella` (r₁, r₂, r₃, s₄, s₅, τ) | `Polyansky` · `PolyanskyFortran` (Fortran) | — | — |
+| Carbonyl sulfide OCS | `ocs` | `ValenceXYZ` (r_CO, r_CS, α) | `Owens` · `OwensHlRef` · `OwensVqzF12Ai` · `OwensVqzF12Ref` | `Owens` | — |
 
 **Conventions** (all molecules): bond lengths in Å, angles in radians. PES
 classes return energies in cm⁻¹; DMS classes return dipoles in Debye.
@@ -56,6 +58,41 @@ optionally freshly initialised) and `save_pretrained`.
 .. automodule:: pyhami.core.coords
    :members:
    :undoc-members:
+   :show-inheritance:
+```
+
+### Ready-to-use coordinate systems
+
+```{eval-rst}
+.. automodule:: pyhami.coords
+```
+
+```{eval-rst}
+.. automodule:: pyhami.coords.valence
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. automodule:: pyhami.coords.jacobi
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. automodule:: pyhami.coords.cartesian
+   :members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyhami.core.zmatrix.ZMatrix
+   :members:
    :show-inheritance:
 ```
 
@@ -114,11 +151,7 @@ optionally freshly initialised) and `save_pretrained`.
 
 **Coordinates:** valence (r [Å], α [rad], symmetrised torsions).
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.ch3f.coords.r_alpha_symtau.RAlphaSymTau
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceZXY3SymTau`, masses ordered [C, F, H, H, H].
 
 **Potential energy surface** (JAX-native and Fortran/Enzyme, library
 `libpes_ffi_ch3f_owens`):
@@ -142,11 +175,7 @@ optionally freshly initialised) and `save_pretrained`.
 **Coordinates:** (r_CO [Å], r_CH1 [Å], r_CH2 [Å], α₁ [rad], α₂ [rad], τ [rad])
 — C=O bond, two C–H bonds, two O–C–H angles, out-of-plane angle.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2co.coords.x2yz.X2YZCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceZXY2`, masses ordered [C, O, H, H].
 
 **Coordinate transformations:**
 
@@ -176,11 +205,7 @@ optionally freshly initialised) and `save_pretrained`.
 
 **Coordinates:** (r₁ [Å], r₂ [Å], θ [rad]) — O–H bond lengths and H–O–H angle.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2o.coords.xyz.XYZCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceXY2`, masses ordered [O, H, H].
 
 **Potential energy surface:**
 
@@ -197,11 +222,7 @@ optionally freshly initialised) and `save_pretrained`.
 **Coordinates:** (r_OO [Å], r_OH1 [Å], r_OH2 [Å], α₁ [rad], α₂ [rad], τ [rad])
 — O–O bond, two O–H bonds, two H–O–O angles, torsional angle.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2o2.coords.xyzt.XYZTCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceX2Y2`, masses ordered [O, O, H, H].
 
 **Potential energy surface:**
 
@@ -217,11 +238,7 @@ optionally freshly initialised) and `save_pretrained`.
 
 **Coordinates:** (r₁ [Å], r₂ [Å], α [rad]) — S–H bond lengths and H–S–H angle.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.h2s.coords.xyz.XYZCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceXY2`, masses ordered [S, H, H].
 
 **Coordinate transformations:**
 
@@ -244,16 +261,16 @@ optionally freshly initialised) and `save_pretrained`.
 ```
 
 **Potential energy surface** (JAX-native and Fortran/Enzyme, library
-`libpes_ffi_h2s_tyuterev`):
+`libpes_ffi_h2s_azzam`):
 
 ```{eval-rst}
-.. autoclass:: pyhami.molecules.h2s.pes.tyuterev.Tyuterev
+.. autoclass:: pyhami.molecules.h2s.pes.azzam.Azzam
    :members:
    :show-inheritance:
 ```
 
 ```{eval-rst}
-.. autoclass:: pyhami.molecules.h2s.pes.tyuterev_ffi.TyuterevFortran
+.. autoclass:: pyhami.molecules.h2s.pes.azzam_ffi.AzzamFortran
    :members:
    :show-inheritance:
 ```
@@ -273,11 +290,7 @@ optionally freshly initialised) and `save_pretrained`.
 **Coordinates:** Jacobi (r [Å], R [Å], γ [rad]) — C–N bond length, H-to-CN-CoM
 distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.hcn.coords.jacobi.JacobiCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.JacobiXYZ`, masses ordered [H, C, N].
 
 **Coordinate transformation:**
 
@@ -288,16 +301,16 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 ```
 
 **Potential energy surface** (JAX-native and Fortran/Enzyme, library
-`libpes_ffi_hcn_harris`):
+`libpes_ffi_hcn_van_mourik`):
 
 ```{eval-rst}
-.. autoclass:: pyhami.molecules.hcn.pes.harris.Harris
+.. autoclass:: pyhami.molecules.hcn.pes.van_mourik.VanMourik
    :members:
    :show-inheritance:
 ```
 
 ```{eval-rst}
-.. autoclass:: pyhami.molecules.hcn.pes.harris_ffi.HarrisFortran
+.. autoclass:: pyhami.molecules.hcn.pes.van_mourik_ffi.VanMourikFortran
    :members:
    :show-inheritance:
 ```
@@ -308,11 +321,7 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 
 **Coordinates:** Cartesian (15 coordinates) for atoms C, H1, O1, O2, H2.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.hcooh.coords.cartesian.Cartesian
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.Cartesian`, masses ordered [C, H, O, O, H].
 
 **Potential energy surface** (Fortran/Enzyme only, library
 `libpes_ffi_hcooh_tew`):
@@ -327,14 +336,10 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 
 ## NH₃ — ammonia
 
-**Coordinates:** MORBID-style (r₁ [Å], r₂ [Å], r₃ [Å], s₄ [rad], s₅ [rad], τ [rad])
+**Coordinates:** umbrella valence (r₁ [Å], r₂ [Å], r₃ [Å], s₄ [rad], s₅ [rad], τ [rad])
 — three N–H bond lengths, two symmetry-adapted bending coordinates, umbrella angle.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.nh3.coords.x3y.X3YCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceXY3Umbrella`, masses ordered [N, H, H, H].
 
 **Potential energy surface** (JAX-native and Fortran/Enzyme, library
 `libpes_ffi_nh3_polyansky`):
@@ -346,7 +351,7 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 ```
 
 ```{eval-rst}
-.. autoclass:: pyhami.molecules.nh3.pes.polyansky_ffi.PolyanskiFortran
+.. autoclass:: pyhami.molecules.nh3.pes.polyansky_ffi.PolyanskyFortran
    :members:
    :show-inheritance:
 ```
@@ -357,11 +362,7 @@ distance, angle (γ=0: linear HCN, γ=π: linear CNH).
 
 **Coordinates:** (r_CO [Å], r_CS [Å], α [rad]) — C=O bond, C–S bond, O–C–S angle.
 
-```{eval-rst}
-.. autoclass:: pyhami.molecules.ocs.coords.xyz.XYZCoords
-   :members:
-   :show-inheritance:
-```
+Class: {class}`pyhami.coords.ValenceXYZ`, masses ordered [C, O, S].
 
 **Potential energy surface** (four variants differing in level of theory and
 reference geometry; `Owens` is the recommended default):

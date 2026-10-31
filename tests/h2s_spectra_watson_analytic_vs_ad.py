@@ -1,15 +1,15 @@
 """
-Computes vibrational spectra for H2S using the Tyuterev PES. Optimized shifting
+Computes vibrational spectra for H2S using the Azzam PES. Optimized shifting
 and scaling parameters for a linear transformation are used to construct a grid
 around the equilibrium geometry. The shift is the equilibrium geometry itself, while the scaling is the square root of the ratio of the effective mass to the vibrational frequency for each mode.
 """
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2co.pes.AlRefaie import poten
 from pyhami.molecules.h2s import params
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import (
     LinearTransformation,
@@ -75,8 +75,8 @@ def _compute_keo_from_g(model_x, r, gvib, psi, dpsi, W):
 
 if __name__ == "__main__":
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = XYZCoords(masses)
-    pes_base = Tyuterev(base_coords)
+    base_coords = ValenceXY2(masses)
+    pes_base = Azzam(base_coords)
     #transf = H2SLinearTransformation()
     transf = H2SIResNetTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
@@ -87,7 +87,7 @@ if __name__ == "__main__":
 
     batch_pseudo_transformed = jax.jit(jax.vmap(keo_transformed.pseudo))
     
-    pes = Tyuterev(transf_coords)
+    pes = Azzam(transf_coords)
     batch_pes = jax.jit(jax.vmap(pes))
     # generate grid — need n^3 >> n_basis to avoid rank deficiency
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
@@ -125,7 +125,7 @@ if __name__ == "__main__":
 
     batch_pseudo_original = jax.jit(jax.vmap(keo_original.pseudo))
 
-    pes_original = Tyuterev(base_coords)
+    pes_original = Azzam(base_coords)
     batch_energy_original = jax.jit(jax.vmap(pes_original))
     
     r = transf.inverse(x)  # Map grid points back to original coordinates

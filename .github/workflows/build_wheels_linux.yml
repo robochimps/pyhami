@@ -203,33 +203,33 @@ jobs:
           python -c "
           import jax.numpy as jnp
           from pyhami.masses import molecular_masses, Atom
-          from pyhami.molecules.h2s.coords import XYZCoords
-          from pyhami.molecules.h2s.pes import TyuterevFortran
-          pes = TyuterevFortran(XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H])))
+          from pyhami.coords import ValenceXY2
+          from pyhami.molecules.h2s.pes import AzzamFortran
+          pes = AzzamFortran(ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H])))
           print('H2S Fortran:', float(pes(jnp.array([1.336, 1.336, 1.61]))))
           "
           python -c "
           import jax.numpy as jnp
           from pyhami.masses import molecular_masses, Atom
-          from pyhami.molecules.hcn.coords import JacobiCoords
-          from pyhami.molecules.hcn.pes import HarrisFortran
-          pes = HarrisFortran(JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N])))
+          from pyhami.coords import JacobiXYZ
+          from pyhami.molecules.hcn.pes import VanMourikFortran
+          pes = VanMourikFortran(JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N])))
           print('HCN Fortran:', float(pes(jnp.array([1.153, 1.69, 0.0]))))
           "
           python -c "
           import jax.numpy as jnp
           from pyhami.masses import molecular_masses, Atom
-          from pyhami.molecules.nh3.coords import X3YCoords
-          from pyhami.molecules.nh3.pes import PolyanskiFortran
-          pes = PolyanskiFortran(X3YCoords(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])))
+          from pyhami.coords import ValenceXY3Umbrella
+          from pyhami.molecules.nh3.pes import PolyanskyFortran
+          pes = PolyanskyFortran(ValenceXY3Umbrella(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])))
           print('NH3 Fortran:', float(pes(jnp.array([1.012, 1.012, 1.012, 0.0, 0.0, 0.0]))))
           "
           python -c "
           import jax.numpy as jnp
           from pyhami.masses import molecular_masses, Atom
-          from pyhami.molecules.ch3f.coords import RAlphaSymTau
+          from pyhami.coords import ValenceZXY3SymTau
           from pyhami.molecules.ch3f.pes import OwensFortran
-          pes = OwensFortran(RAlphaSymTau(molecular_masses([Atom.C, Atom.H, Atom.H, Atom.H, Atom.F])))
+          pes = OwensFortran(ValenceZXY3SymTau(molecular_masses([Atom.C, Atom.H, Atom.H, Atom.H, Atom.F])))
           q = jnp.array([1.381267, 1.086928, 1.086928, 1.086928, 1.89846, 1.89846, 1.89846, 0.0, 0.0])
           print('CH3F Fortran:', float(pes(q)))
           "

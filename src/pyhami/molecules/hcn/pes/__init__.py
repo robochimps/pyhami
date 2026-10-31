@@ -1,5 +1,5 @@
 """Potential energy surfaces for HCN."""
-from .harris import Harris
-from .harris_ffi import HarrisFortran
+from .van_mourik import VanMourik
+from .van_mourik_ffi import VanMourikFortran
 
-__all__ = ["Harris", "HarrisFortran"]
+__all__ = ["VanMourik", "VanMourikFortran"]

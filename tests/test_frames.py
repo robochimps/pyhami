@@ -25,13 +25,13 @@ from pyhami.masses import molecular_masses as mm, Atom as A
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, LinearTransformation
 from pyhami.core.frames import Eckart, EckartMethod, PAS, inertia_tensor
-from pyhami.molecules.h2s.coords import XYZCoords as H2S
-from pyhami.molecules.ocs.coords import XYZCoords as OCS
-from pyhami.molecules.hcn.coords import JacobiCoords
-from pyhami.molecules.h2o2.coords import XYZTCoords
-from pyhami.molecules.h2co.coords import X2YZCoords
-from pyhami.molecules.nh3.coords import X3YCoords
-from pyhami.molecules.ch3f.coords import RAlphaSymTau
+from pyhami.coords import ValenceXY2 as H2S
+from pyhami.coords import ValenceXYZ as OCS
+from pyhami.coords import JacobiXYZ
+from pyhami.coords import ValenceX2Y2
+from pyhami.coords import ValenceZXY2
+from pyhami.coords import ValenceXY3Umbrella
+from pyhami.coords import ValenceZXY3SymTau
 
 jax.config.update("jax_enable_x64", True)
 
@@ -40,11 +40,11 @@ METHODS = [m.value for m in EckartMethod]
 # name: (coordinate system factory, reference geometry, is asymmetric top)
 MOLECULES = {
     "h2s":  (lambda: H2S(mm([A.S, A.H, A.H])), [1.336, 1.336, 1.61], True),
-    "h2co": (lambda: X2YZCoords(mm([A.C, A.O, A.H, A.H])), [1.205, 1.10, 1.10, 2.12, 2.12, np.pi], True),
-    "h2o2": (lambda: XYZTCoords(mm([A.O, A.O, A.H, A.H])), [1.45, 0.96, 0.96, 1.75, 1.75, 1.95], True),
-    "hcn":  (lambda: JacobiCoords(mm([A.H, A.C, A.N])), [1.155, 1.65, 0.4], True),
-    "nh3":  (lambda: X3YCoords(mm([A.N, A.H, A.H, A.H])), [1.012, 1.012, 1.012, 0.0, 0.0, 0.38], False),
-    "ch3f": (lambda: RAlphaSymTau(mm([A.C, A.F, A.H, A.H, A.H])),
+    "h2co": (lambda: ValenceZXY2(mm([A.C, A.O, A.H, A.H])), [1.205, 1.10, 1.10, 2.12, 2.12, np.pi], True),
+    "h2o2": (lambda: ValenceX2Y2(mm([A.O, A.O, A.H, A.H])), [1.45, 0.96, 0.96, 1.75, 1.75, 1.95], True),
+    "hcn":  (lambda: JacobiXYZ(mm([A.H, A.C, A.N])), [1.155, 1.65, 0.4], True),
+    "nh3":  (lambda: ValenceXY3Umbrella(mm([A.N, A.H, A.H, A.H])), [1.012, 1.012, 1.012, 0.0, 0.0, 0.38], False),
+    "ch3f": (lambda: ValenceZXY3SymTau(mm([A.C, A.F, A.H, A.H, A.H])),
              [1.38, 1.09, 1.09, 1.09, 1.89, 1.89, 1.89, 0.0, 0.0], False),
 }
 ASYMMETRIC = [k for k, v in MOLECULES.items() if v[2]]

@@ -27,10 +27,10 @@ from pyhami.core.coords import (
 )
 from pyhami.core.keo import KEO
 from pyhami.masses import Atom, molecular_masses
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 
 Q_PHYS = jnp.array([1.40, 1.39, 1.62])
 Q_TILDE = jnp.array([0.13, -0.21, 0.37])
@@ -42,8 +42,8 @@ def _masses():
 
 def _stack(transf):
     """Everything downstream of the transformation, at one geometry."""
-    tc = TransformedCoordinateSystem(XYZCoords(_masses()), transf)
-    keo, pes = KEO(tc), Tyuterev(tc)
+    tc = TransformedCoordinateSystem(ValenceXY2(_masses()), transf)
+    keo, pes = KEO(tc), Azzam(tc)
     return {
         "fwd": transf.forward(Q_PHYS),
         "inv": transf.inverse(Q_TILDE),
@@ -173,10 +173,10 @@ def test_unflatten_does_not_call_init():
 def test_transformed_coordinate_system_is_a_pytree():
     """Parameters must stay reachable through the composed coordinate system."""
     tc_frozen = TransformedCoordinateSystem(
-        XYZCoords(_masses()), H2SLinearOptTransformation()
+        ValenceXY2(_masses()), H2SLinearOptTransformation()
     )
     tc_train = TransformedCoordinateSystem(
-        XYZCoords(_masses()), H2SLinearOptTransformation(trainable=True)
+        ValenceXY2(_masses()), H2SLinearOptTransformation(trainable=True)
     )
     assert jax.tree_util.tree_leaves(tc_frozen) == []
     assert len(jax.tree_util.tree_leaves(tc_train)) == 2
@@ -209,7 +209,7 @@ def test_optax_update_roundtrips():
 
 def test_trainable_transform_survives_jit_as_an_argument():
     """A trainable transformation can cross a jit boundary as an argument."""
-    base = XYZCoords(_masses())
+    base = ValenceXY2(_masses())
 
     @jax.jit
     def gmat00(transf):

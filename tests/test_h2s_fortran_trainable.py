@@ -22,24 +22,24 @@ jax.config.update("jax_enable_x64", True)
 from pyhami.core.coords import TransformedCoordinateSystem
 from pyhami.core.keo import KEO
 from pyhami.masses import Atom, molecular_masses
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 
 try:
-    from pyhami.molecules.h2s.pes import TyuterevFortran
-    _fortran = TyuterevFortran(XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H])))
+    from pyhami.molecules.h2s.pes import AzzamFortran
+    _fortran = AzzamFortran(ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H])))
 except Exception as exc:                      # library missing or unloadable
     _fortran = None
     _why = str(exc)
 
 pytestmark = pytest.mark.skipif(
-    _fortran is None, reason="libpes_ffi_h2s_tyuterev not built for this platform")
+    _fortran is None, reason="libpes_ffi_h2s_azzam not built for this platform")
 
 
 def _setup():
-    base = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
-    return base, Tyuterev(base), TyuterevFortran(base)
+    base = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    return base, Azzam(base), AzzamFortran(base)
 
 
 def _grid(n=64, seed=0):

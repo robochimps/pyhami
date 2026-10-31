@@ -1,5 +1,10 @@
-"""Coordinate systems for HCN."""
-from .jacobi import JacobiCoords
+"""Coordinate systems for HCN.
+
+Base geometry
+-------------
+:class:`~pyhami.coords.JacobiXYZ` — Jacobi coordinates q = (r, R, gamma); masses ordered [H, C, N].
+"""
+from pyhami.coords import JacobiXYZ
 from .iresnet import HCNIResNetTransformation
 
-__all__ = ["JacobiCoords", "HCNIResNetTransformation"]
+__all__ = ["JacobiXYZ", "HCNIResNetTransformation"]

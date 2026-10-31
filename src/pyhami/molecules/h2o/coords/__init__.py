@@ -2,9 +2,8 @@
 
 Base geometry
 -------------
-:class:`XYZCoords` — standard bond-length / bond-angle internal coordinates,
-  q = (r1, r2, alpha).
+:class:`~pyhami.coords.ValenceXY2` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [O, H, H].
 """
-from .xyz import XYZCoords
+from pyhami.coords import ValenceXY2
 
-__all__ = ["XYZCoords"]
+__all__ = ["ValenceXY2"]

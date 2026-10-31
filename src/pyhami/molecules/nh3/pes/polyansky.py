@@ -37,7 +37,7 @@ import numpy as np
 from jax import numpy as jnp
 
 from pyhami.core.pes import PES
-from pyhami.molecules.nh3.coords import X3YCoords
+from pyhami.coords import ValenceXY3Umbrella
 
 jax.config.update("jax_enable_x64", True)
 
@@ -1768,19 +1768,19 @@ def pot_v6(coro, y1, y2, y3, y4, y5, force):
 class Polyansky(PES):
     """NH₃ Polyansky (2016) PES — JAX-native implementation.
 
-    Accepts MORBID-style coordinates ``(r1, r2, r3, s4, s5, tau)``
-    (the same convention as :class:`~pyhami.molecules.nh3.coords.X3YCoords`)
+    Accepts umbrella valence coordinates ``(r1, r2, r3, s4, s5, tau)``
+    (the same convention as :class:`~pyhami.coords.ValenceXY3Umbrella`)
     and converts them to the physical bond angles required by the
     underlying polynomial before evaluation.
 
     Scalar interface consistent with the framework::
 
-        from pyhami.molecules.nh3.coords import X3YCoords
+        from pyhami.coords import ValenceXY3Umbrella
         from pyhami.molecules.nh3.pes import Polyansky
         from pyhami.masses import molecular_masses, Atom
 
         masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-        coords = X3YCoords(masses)
+        coords = ValenceXY3Umbrella(masses)
         pes    = Polyansky(coords)
 
         energy   = pes(q)               # q: (6,) [Å, Å, Å, rad, rad, rad] → scalar [cm⁻¹]
@@ -1789,14 +1789,14 @@ class Polyansky(PES):
 
     Parameters
     ----------
-    coord_system : X3YCoords
+    coord_system : ValenceXY3Umbrella
         Coordinate system instance for the molecule.
     """
 
-    _coord_system_type = X3YCoords
+    _coord_system_type = ValenceXY3Umbrella
 
     def __call__(self, q: jax.Array) -> jax.Array:
-        """Return potential energy at MORBID coordinates *q*.
+        """Return potential energy at umbrella valence coordinates *q*.
 
         Parameters
         ----------
@@ -1820,7 +1820,7 @@ class Polyansky(PES):
         cos_rho2 = cos_rho * cos_rho
         sin_rho2 = sin_rho * sin_rho
 
-        # HNH bond angles via dot-product formula (consistent with X3YCoords Cartesian layout)
+        # HNH bond angles via dot-product formula (consistent with ValenceXY3Umbrella Cartesian layout)
         cos_alpha1 = cos_rho2 + sin_rho2 * jnp.cos(beta2 + beta3)  # H2–N–H3
         cos_alpha2 = cos_rho2 + sin_rho2 * jnp.cos(beta2)           # H1–N–H3
         cos_alpha3 = cos_rho2 + sin_rho2 * jnp.cos(beta3)           # H1–N–H2

@@ -16,15 +16,15 @@ import numpy as np
 from numpy.polynomial.hermite import hermgauss
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords, H2SLinearTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.coords import ValenceXY2, H2SLinearTransformation
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 
 jax.config.update("jax_enable_x64", True)
 
 masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-base_coords = XYZCoords(masses)
+base_coords = ValenceXY2(masses)
 
 
 def test_linear_transform_roundtrip():
@@ -53,44 +53,44 @@ def test_linear_transform_roundtrip():
 
 
 def test_pes_construction_accepts_transformed():
-    """Tyuterev(TransformedCoordinateSystem) is accepted without TypeError."""
+    """Azzam(TransformedCoordinateSystem) is accepted without TypeError."""
     transf        = H2SLinearTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes = Tyuterev(transf_coords)   # must not raise
+    pes = Azzam(transf_coords)   # must not raise
     assert pes._transf is transf, "_transf not stored correctly"
-    print("  ✓ Tyuterev(TransformedCoordinateSystem) accepted")
+    print("  ✓ Azzam(TransformedCoordinateSystem) accepted")
 
 
 def test_pes_construction_rejects_wrong_base():
-    """Tyuterev rejects a TransformedCoordinateSystem wrapping a wrong base type."""
-    from pyhami.molecules.hcn.coords import JacobiCoords
+    """Azzam rejects a TransformedCoordinateSystem wrapping a wrong base type."""
+    from pyhami.coords import JacobiXYZ
     from pyhami.masses import molecular_masses, Atom
     transf     = H2SLinearTransformation()
-    wrong_base = JacobiCoords(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    wrong_base = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
     try:
-        Tyuterev(TransformedCoordinateSystem(wrong_base, transf))
+        Azzam(TransformedCoordinateSystem(wrong_base, transf))
         raise AssertionError("Expected TypeError was not raised")
     except TypeError:
         pass
-    print("  ✓ Tyuterev rejects TransformedCoordinateSystem(JacobiCoords, ...)")
+    print("  ✓ Azzam rejects TransformedCoordinateSystem(JacobiXYZ, ...)")
 
 
 def test_pes_construction_unchanged_for_base():
-    """Tyuterev(XYZCoords) still works and _transf is None."""
-    pes = Tyuterev(base_coords)
+    """Azzam(ValenceXY2) still works and _transf is None."""
+    pes = Azzam(base_coords)
     assert pes._transf is None, "_transf should be None for physical coords"
     q_phys = jnp.array([1.3358387, 1.3358387, 1.61042427])
     energy = pes(q_phys)
     assert jnp.isfinite(energy), "Energy is not finite"
-    print(f"  ✓ Tyuterev(XYZCoords) unchanged, V(eq) = {float(energy):.6f} cm⁻¹")
+    print(f"  ✓ Azzam(ValenceXY2) unchanged, V(eq) = {float(energy):.6f} cm⁻¹")
 
 
 def test_pes_consistency():
     """pes_transf(q_tilde) == pes_phys(transf.inverse(q_tilde)) to machine precision."""
     transf        = H2SLinearTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes_phys      = Tyuterev(base_coords)
-    pes_transf    = Tyuterev(transf_coords)
+    pes_phys      = Azzam(base_coords)
+    pes_transf    = Azzam(transf_coords)
 
     # 3³ Gauss-Hermite grid in q̃ space
     xi, _   = hermgauss(3)
@@ -113,7 +113,7 @@ def test_jax_transforms():
     """jax.grad, jax.hessian, and jax.vmap work through the transformed PES."""
     transf        = H2SLinearTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes_transf    = Tyuterev(transf_coords)
+    pes_transf    = Azzam(transf_coords)
 
     q0 = jnp.zeros(3)   # equilibrium in dimensionless coords
 

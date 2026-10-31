@@ -2,9 +2,8 @@
 
 Base geometry
 -------------
-:class:`XYZCoords` — standard bond-length / bond-angle internal coordinates,
-  q = (r1, r2, alpha).  OCS is linear at equilibrium (alpha = π).
+:class:`~pyhami.coords.ValenceXYZ` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [C, O, S].  OCS is linear at equilibrium (alpha = π).
 """
-from .xyz import XYZCoords
+from pyhami.coords import ValenceXYZ
 
-__all__ = ["XYZCoords"]
+__all__ = ["ValenceXYZ"]

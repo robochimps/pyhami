@@ -10,8 +10,8 @@ Run from the repo root:
 
 Both implementations share the identical calling convention:
 
-    coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
-    pes = Tyuterev(coords)           # or TyuterevFortran(coords)
+    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    pes = Azzam(coords)           # or AzzamFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(coords)   # (N, 3) → (N,)
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(coords)
 
@@ -43,20 +43,20 @@ except ImportError:
 
 try:
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.h2s.coords import XYZCoords
-    from pyhami.molecules.h2s.pes import Tyuterev, TyuterevFortran
+    from pyhami.coords import ValenceXY2
+    from pyhami.molecules.h2s.pes import Azzam, AzzamFortran
 except ModuleNotFoundError:
     sys.exit(
         "ERROR: cannot import pyhami — run with PYTHONPATH=.\n"
         "    PYTHONPATH=. python tests/benchmark.py"
     )
 
-_coords      = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
-_pes_jax     = Tyuterev(_coords)
-_pes_fortran = TyuterevFortran(_coords)
+_coords      = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+_pes_jax     = Azzam(_coords)
+_pes_fortran = AzzamFortran(_coords)
 
 # Identical interface for both — jax.vmap dispatches to the native batch
-# loop for TyuterevFortran via vmap_method="broadcast_all"
+# loop for AzzamFortran via vmap_method="broadcast_all"
 py_jax_energy_fn = jax.jit(jax.vmap(_pes_jax))
 py_jax_grad_fn   = jax.jit(jax.vmap(jax.grad(_pes_jax)))
 
@@ -206,8 +206,8 @@ def n_repeat_for(N: int) -> int:
 if __name__ == "__main__":
     print(f"JAX version  : {jax.__version__}")
     print(f"JAX devices  : {jax.devices()}")
-    print(f"Tyuterev     : {_pes_jax.__class__.__name__}")
-    print(f"TyuterevFFI  : {_pes_fortran.__class__.__name__}")
+    print(f"Azzam     : {_pes_jax.__class__.__name__}")
+    print(f"AzzamFFI  : {_pes_fortran.__class__.__name__}")
     print()
 
     results_energy: dict = {name: [] for name in IMPLS}

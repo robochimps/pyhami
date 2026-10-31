@@ -81,7 +81,7 @@ lets you rebuild a single surface:
 SKIP_FORTRAN_BUILD=1 pip install -e .
 bash build_all.sh                 # build every surface of every molecule
 bash build_all.sh h2s             # build every surface of one molecule
-bash build_all.sh h2s:tyuterev    # build one specific surface
+bash build_all.sh h2s:azzam    # build one specific surface
 ```
 
 Each Fortran surface produces its own pair of libraries,
@@ -94,9 +94,9 @@ ship several independent surfaces. The compiled libraries are written to
 ```python
 import jax, jax.numpy as jnp
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.coords import ValenceXY2
+from pyhami.molecules.h2s.pes import Azzam
 
-coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
-print(Tyuterev(coords)(jnp.array([1.34, 1.34, 1.63])))   # about 11.69 cm⁻¹
+coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+print(Azzam(coords)(jnp.array([1.34, 1.34, 1.63])))   # about 11.69 cm⁻¹
 ```

@@ -1,7 +1,7 @@
-"""H₂S Tyuterev (2013) potential energy surface — JAX-native implementation.
+"""H₂S Azzam et al. (2016) potential energy surface — JAX-native implementation.
 
 ``params`` and ``poten`` are module-level so external bridges can import them.
-The :class:`Tyuterev` class wraps ``poten`` in the standard
+The :class:`Azzam` class wraps ``poten`` in the standard
 :class:`~pyhami.core.pes.PES` interface.
 
 Public interface (canonical framework convention):
@@ -11,7 +11,7 @@ Public interface (canonical framework convention):
     output — cm⁻¹
 
 ``poten`` already uses Å and radians internally, so no unit conversion
-is needed in :meth:`Tyuterev.__call__`.
+is needed in :meth:`Azzam.__call__`.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.pes import PES
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 
 jax.config.update("jax_enable_x64", True)
 
@@ -324,13 +324,11 @@ def poten(q):
     return v0+v1+v2+v3+v4+v5+v6+v7+v8+vhh
 
 
-class Tyuterev(PES):
-    """Tyuterev et al. (2013) analytic potential energy surface for H₂S.
+class Azzam(PES):
+    """Azzam et al. (2016) analytic potential energy surface for H₂S.
 
-    Polynomial expansion in Morse–cosine internal coordinates fitted to
-    high-level ab initio (CCSD(T)/aug-cc-pV5Z) data; reproduces
-    experimental vibrational levels up to 13 000 cm⁻¹ with rms error
-    below 1 cm⁻¹.
+    Polynomial expansion in Morse–cosine internal coordinates, as used for
+    the ExoMol AYT2 line list of H₂S.
 
     Coordinates ``q = (r₁, r₂, α)`` — canonical Å/rad convention:
 
@@ -339,9 +337,9 @@ class Tyuterev(PES):
 
     Parameters
     ----------
-    coord_system : XYZCoords
+    coord_system : ValenceXY2
         XYZ coordinate system for the H₂S molecule.  Must be an
-        :class:`~pyhami.molecules.h2s.coords.XYZCoords` instance
+        :class:`~pyhami.coords.ValenceXY2` instance
         (typically built with S, H, H masses).
 
     Notes
@@ -355,33 +353,32 @@ class Tyuterev(PES):
 
     References
     ----------
-    .. [1] Tyuterev, V.G., Kochanov, R.V., Tashkun, S.A., Holka, F.,
-           Szalay, P.G.
-           "New analytical model for the h2s potential energy surface
-           and accurate ab initio vibrational predictions up to 13000 cm⁻¹."
-           *J. Chem. Phys.*, **139**, 014303 (2013).
-           https://doi.org/10.1063/1.4811729
+    .. [1] Azzam, A.A.A., Tennyson, J., Yurchenko, S.N., Naumenko, O.V.
+           "ExoMol molecular line lists – XVI. The rotation–vibration
+           spectrum of hot H₂S."
+           *Mon. Not. R. Astron. Soc.*, **460**, 4063 (2016).
+           https://doi.org/10.1093/mnras/stw1133
 
     Examples
     --------
     ::
 
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.molecules.h2s.coords import XYZCoords
-        from pyhami.molecules.h2s.pes import Tyuterev
+        from pyhami.coords import ValenceXY2
+        from pyhami.molecules.h2s.pes import Azzam
         import jax, jax.numpy as jnp
 
-        coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
-        pes = Tyuterev(coords)
+        coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+        pes = Azzam(coords)
         q = jnp.array([1.3359007, 1.3359007, jnp.deg2rad(92.265883)])
         pes(q)                              # energy at equilibrium [cm⁻¹]
         jax.grad(pes)(q)                    # gradient (~0 at minimum)
         jax.vmap(pes)(q[None].repeat(4, axis=0))    # batch evaluation
     """
 
-    _coord_system_type = XYZCoords
+    _coord_system_type = ValenceXY2
 
-    def __init__(self, coord_system: XYZCoords) -> None:
+    def __init__(self, coord_system: ValenceXY2) -> None:
         super().__init__(coord_system)
 
     def __call__(self, q: jax.Array) -> jax.Array:

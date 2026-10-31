@@ -1,5 +1,5 @@
 """Potential energy surfaces for H₂S."""
-from .tyuterev import Tyuterev
-from .tyuterev_ffi import TyuterevFortran
+from .azzam import Azzam
+from .azzam_ffi import AzzamFortran
 
-__all__ = ["Tyuterev", "TyuterevFortran"]
+__all__ = ["Azzam", "AzzamFortran"]

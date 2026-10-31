@@ -22,20 +22,20 @@ Usage
 ::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.h2s.coords import XYZCoords
+    from pyhami.coords import ValenceXY2
     from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
     from pyhami.core.coords import TransformedCoordinateSystem
-    from pyhami.molecules.h2s.pes import Tyuterev
+    from pyhami.molecules.h2s.pes import Azzam
     from pyhami.core.keo import KEO
 
     masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = XYZCoords(masses)
+    base_coords = ValenceXY2(masses)
     transf      = H2SLinearTransformation()
 
     # Wrap the base coordinates with the transformation, then build the
     # PES and KEO directly on the transformed coordinate system.
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes = Tyuterev(transf_coords)
+    pes = Azzam(transf_coords)
     keo = KEO(transf_coords)
 
     # Both now accept dimensionless q̃

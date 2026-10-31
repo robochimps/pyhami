@@ -31,16 +31,16 @@ inverse transform is applied automatically before every ``__call__`` (also
 inherited from the shared base), so subclass code is unaware of it::
 
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    dms = ALYT2013(transf_coords)   # accepted — base is XYZCoords ✓
+    dms = ALYT2013(transf_coords)   # accepted — base is ValenceXY2 ✓
     mu  = dms(q_tilde)              # q_tilde → q_physical → dipole(q) internally
 
 Usage::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.h2s.coords import XYZCoords
+    from pyhami.coords import ValenceXY2
     from pyhami.molecules.h2s.dms import ALYT2013
 
-    coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
     dms = ALYT2013(coords)          # or a FortranDipoleSurface subclass
 
     mu       = dms(q)               # (3,) [Debye], q shape (n_dof,) [Å, rad]

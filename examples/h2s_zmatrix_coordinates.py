@@ -1,6 +1,6 @@
 """Z-matrix coordinates and CoordinateChange — H₂S example.
 
-The Tyuterev PES of H₂S is fitted in valence coordinates
+The Azzam PES of H₂S is fitted in valence coordinates
 
     q_val = (r(S-H1), r(S-H2), a(H1-S-H2))
 
@@ -33,11 +33,11 @@ from scipy import optimize
 jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.coords import ValenceXY2
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, CoordinateChange
-from pyhami.core.zmatrix import ZMatrixCoords
+from pyhami.coords import ZMatrix
 
 
 def harmonic_frequencies(keo: KEO, pes, q_eq: jax.Array) -> np.ndarray:
@@ -51,8 +51,8 @@ def harmonic_frequencies(keo: KEO, pes, q_eq: jax.Array) -> np.ndarray:
 if __name__ == "__main__":
     # ── Valence coordinates: the coordinates of the PES ───────────────────────
     masses  = molecular_masses([Atom.S, Atom.H, Atom.H])
-    valence = XYZCoords(masses)
-    pes_val = Tyuterev(valence)
+    valence = ValenceXY2(masses)
+    pes_val = Azzam(valence)
     keo_val = KEO(valence)
 
     q_eq_val = jnp.array(optimize.minimize(
@@ -63,7 +63,7 @@ if __name__ == "__main__":
 
     # ── Z-matrix with a different connectivity ────────────────────────────────
     # Atoms in the order [S, H1, H2]; each row lists earlier reference atoms.
-    zmat = ZMatrixCoords(masses, [
+    zmat = ZMatrix(masses, [
         (),          # S   at the origin
         (0,),        # H1  bonded to S                   → r(S-H1)
         (1, 0),      # H2  bonded to H1, angle with S    → r(H1-H2), a(H2-H1-S)
@@ -74,7 +74,7 @@ if __name__ == "__main__":
     change = CoordinateChange(valence, zmat)            # q_val ↔ q_z via Cartesians
     coords = TransformedCoordinateSystem(valence, change)
 
-    pes_z = Tyuterev(coords)      # takes q_z, evaluates the PES at q_val(q_z)
+    pes_z = Azzam(coords)      # takes q_z, evaluates the PES at q_val(q_z)
     keo_z = KEO(coords)           # same as KEO(zmat): the KEO in q_z
 
     q_eq_z = change.forward(q_eq_val)

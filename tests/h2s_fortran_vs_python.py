@@ -2,8 +2,8 @@
 
 Both backends share the identical calling convention::
 
-    coords = XYZCoords(molecular_masses([Atom.S, Atom.H, Atom.H]))
-    pes = Tyuterev(coords)           # or TyuterevFortran(coords)
+    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    pes = Azzam(coords)           # or AzzamFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(coords)         # (N, 3) → (N,)
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(coords)  # (N, 3) → (N, 3)
 
@@ -21,9 +21,9 @@ import jax.numpy as jnp
 from numpy.polynomial.hermite import hermgauss
 from scipy import optimize
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords
+from pyhami.coords import ValenceXY2
 from pyhami.core.keo import KEO
-from pyhami.molecules.h2s.pes import Tyuterev, TyuterevFortran
+from pyhami.molecules.h2s.pes import Azzam, AzzamFortran
 
 jax.config.update("jax_enable_x64", True)
 
@@ -32,14 +32,14 @@ if __name__ == "__main__":
 
     # define KEO for grid construction (not needed for PES comparison)
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    keo    = KEO(XYZCoords(masses))
+    keo    = KEO(ValenceXY2(masses))
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
  
-    # PES instances — pass the XYZCoords for type validation
-    coords_xyz  = XYZCoords(masses)
-    pes_jax     = Tyuterev(coords_xyz)
-    pes_fortran = TyuterevFortran(coords_xyz)
+    # PES instances — pass the ValenceXY2 for type validation
+    coords_xyz  = ValenceXY2(masses)
+    pes_jax     = Azzam(coords_xyz)
+    pes_fortran = AzzamFortran(coords_xyz)
 
     # Identical interface: jax.vmap over a scalar __call__
     batch_energy_jax     = jax.jit(jax.vmap(pes_jax))

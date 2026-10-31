@@ -1,4 +1,4 @@
-! vqzano_clean.f90 — Enzyme-clean, unified-ABI HCN Harris (2002) VQZANO+ PES.
+! vqzano_clean.f90 — Enzyme-clean, unified-ABI HCN van Mourik et al. (2001) VQZANO+ PES.
 !
 ! Derived from VQZANO+.f90 (kept alongside for comparison). Cleaning applied:
 !   1. the test main program (with its `write(6,*) pot`) was removed;
