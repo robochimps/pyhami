@@ -39,15 +39,15 @@ the ones exported from `pyhami.molecules.<mol>.pes`, `.dms` and `.coords`.
 
 | Molecule | PES | Backend | DMS | Coordinates | Transformations |
 |----------|-----|---------|-----|-------------|-----------------|
-| CH₃F | `Owens` · `OwensFortran`[^ch3f_pes] | J, F | — | valence (r, α, sym. τ): `RAlphaSymTau` | — |
-| H₂CO | `AlRefaie`[^h2co_pes] | J | — | valence: `X2YZCoords` | linear · iResNet[^iresnet] |
-| H₂O | `Conway`[^h2o_pes] | J | — | valence: `XYZCoords` | — |
-| H₂O₂ | `Polyansky`[^h2o2_pes] | J | — | valence incl. torsion: `XYZTCoords` | — |
-| H₂S | `Tyuterev` · `TyuterevFortran`[^h2s_pes] | J, F | `Azzam`[^h2s_dms] | valence: `XYZCoords` | linear · linear (optimised) · iResNet[^iresnet] |
-| HCN | `Harris` · `HarrisFortran`[^hcn_pes] | J, F | — | Jacobi: `JacobiCoords` | iResNet[^iresnet] |
+| CH₃F | `Owens` · `OwensFortran`[^ch3f_pes] | J, F | — | valence (r, α, sym. τ): `ValenceZXY3SymTau` | — |
+| H₂CO | `AlRefaie`[^h2co_pes] | J | — | valence: `ValenceZXY2` | linear · iResNet[^iresnet] |
+| H₂O | `Conway`[^h2o_pes] | J | — | valence: `ValenceXY2` | — |
+| H₂O₂ | `Polyansky`[^h2o2_pes] | J | — | valence incl. torsion: `ValenceX2Y2` | — |
+| H₂S | `Azzam` · `AzzamFortran`[^h2s_pes] | J, F | `Azzam`[^h2s_dms] | valence: `ValenceXY2` | linear · linear (optimised) · iResNet[^iresnet] |
+| HCN | `VanMourik` · `VanMourikFortran`[^hcn_pes] | J, F | — | Jacobi: `JacobiXYZ` | iResNet[^iresnet] |
 | HCOOH | `TewFortran`[^hcooh_pes] | F | — | Cartesian: `Cartesian` | — |
-| NH₃ | `Polyansky` · `PolyanskiFortran`[^nh3_pes] | J, F | — | valence (MORBID, umbrella): `X3YCoords` | — |
-| OCS | `Owens` (+ 3 variants)[^ocs_pes] | J | `Owens`[^ocs_dms] | valence: `XYZCoords` | — |
+| NH₃ | `Polyansky` · `PolyanskyFortran`[^nh3_pes] | J, F | — | valence (umbrella): `ValenceXY3Umbrella` | — |
+| OCS | `Owens` (+ 3 variants)[^ocs_pes] | J | `Owens`[^ocs_dms] | valence: `ValenceXYZ` | — |
 
 Conventions (all molecules): bond lengths in Å, angles in radians; PES classes
 return energies in cm⁻¹ and DMS classes return dipoles in Debye.

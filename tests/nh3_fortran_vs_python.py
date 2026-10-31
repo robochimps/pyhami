@@ -3,12 +3,12 @@
 Both backends share the identical calling convention::
 
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = MorbidXY3(masses)
-    pes = Polyansky(coords)           # or PolyanskiFortran(coords)
+    coords = ValenceXY3Umbrella(masses)
+    pes = Polyansky(coords)           # or PolyanskyFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(q_batch)           # (N, 6) → (N,)  [cm⁻¹]
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(q_batch) # (N, 6) → (N, 6)
 
-Coordinate convention (MORBID / MorbidXY3)::
+Coordinate convention (ValenceXY3Umbrella)::
 
     q = (r1 [Å], r2 [Å], r3 [Å], s4 [rad], s5 [rad], tau [rad])
     tau = 0  →  planar (D₃h) geometry
@@ -16,7 +16,7 @@ Coordinate convention (MORBID / MorbidXY3)::
 Grid construction
 -----------------
 1. Minimise the JAX PES from ``rref`` (near the known NH₃ equilibrium in
-   MORBID coords) to find ``r0``.  BFGS with analytic gradients keeps this
+   umbrella valence coords) to find ``r0``.  BFGS with analytic gradients keeps this
    fast.
 2. Compute the diagonal G-matrix (reciprocal effective masses ``mu_i``) and
    Hessian diagonal (harmonic curvatures ``freq_i = 2 V''_ii``) at ``r0``.
@@ -45,9 +45,9 @@ from numpy.polynomial.hermite import hermgauss
 from scipy import optimize
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import MorbidXY3
+from pyhami.coords import ValenceXY3Umbrella
 from pyhami.core.keo import KEO
-from pyhami.molecules.nh3.pes import Polyansky, PolyanskiFortran
+from pyhami.molecules.nh3.pes import Polyansky, PolyanskyFortran
 
 jax.config.update("jax_enable_x64", True)
 
@@ -56,13 +56,13 @@ if __name__ == "__main__":
 
     # ── Coordinate system, KEO, and PES instances ─────────────────────────────
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = MorbidXY3(masses)
+    coords = ValenceXY3Umbrella(masses)
     keo    = KEO(coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
 
     pes_jax     = Polyansky(coords)
-    pes_fortran = PolyanskiFortran(coords)
+    pes_fortran = PolyanskyFortran(coords)
 
     batch_energy_jax     = jax.jit(jax.vmap(pes_jax))
     batch_energy_fortran = jax.jit(jax.vmap(pes_fortran))

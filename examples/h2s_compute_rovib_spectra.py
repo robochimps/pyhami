@@ -56,7 +56,7 @@ jax.config.update("jax_enable_x64", True)
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 from pyhami.core.frames import Eckart, PAS
@@ -74,7 +74,7 @@ if __name__ == "__main__":
     transf      = H2SIResNetTransformation()
 
     # Equilibrium geometry (physical coordinates) — reference for the frame
-    pes_phys = Tyuterev(base_coords)
+    pes_phys = Azzam(base_coords)
     q_eq = optimize.minimize(
         lambda q: float(pes_phys(jnp.array(q))),
         x0=[1.34, 1.34, 1.6],
@@ -94,7 +94,7 @@ if __name__ == "__main__":
     # KEO in flow coordinates, in the chosen frame.  The PES depends only on
     # the internal coordinates, so it does not need the frame.
     keo = KEO(TransformedCoordinateSystem(frame_coords, transf))
-    pes = Tyuterev(TransformedCoordinateSystem(base_coords, transf))
+    pes = Azzam(TransformedCoordinateSystem(base_coords, transf))
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
     batch_pes  = jax.jit(jax.vmap(pes))

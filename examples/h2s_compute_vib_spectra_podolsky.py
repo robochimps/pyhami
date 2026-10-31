@@ -39,7 +39,7 @@ jax.config.update("jax_enable_x64", True)
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 from utils import hermite_basis
@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
     # KEO and PES in transformed coordinates — same objects as Watson script
     keo = KEO(transf_coords)
-    pes = Tyuterev(transf_coords)
+    pes = Azzam(transf_coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
     batch_pes  = jax.jit(jax.vmap(pes))

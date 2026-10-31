@@ -4,7 +4,6 @@ See CONTRIBUTING.md, "Naming coordinate systems".
 """
 import inspect
 import re
-import warnings
 
 import jax.numpy as jnp
 import pytest
@@ -13,7 +12,7 @@ import pyhami.coords as C
 from pyhami.core.coords import CoordinateSystem
 from pyhami.masses import Atom, molecular_masses
 
-FAMILIES = ("Valence", "Jacobi", "Radau", "Morbid", "Cartesian", "ZMatrix")
+FAMILIES = ("Valence", "Jacobi", "Radau", "Cartesian", "ZMatrix")
 NAME_RE = re.compile(
     r"^(?P<family>%s)(?P<topology>(?:[XYZ]\d?)*)(?P<variant>(?:[A-Z][a-z]+)*)$"
     % "|".join(FAMILIES)
@@ -26,7 +25,7 @@ CASES = {
     C.JacobiXYZ: ([Atom.H, Atom.C, Atom.N], [1.15, 2.0, 0.3]),
     C.ValenceX2Y2: ([Atom.O, Atom.O, Atom.H, Atom.H], [1.45, 0.96, 0.96, 1.76, 1.76, 2.1]),
     C.ValenceZXY2: ([Atom.C, Atom.O, Atom.H, Atom.H], [1.2, 1.1, 1.1, 2.1, 2.1, 0.0]),
-    C.MorbidXY3: ([Atom.N, Atom.H, Atom.H, Atom.H], [1.01, 1.01, 1.01, 0.0, 0.0, 0.4]),
+    C.ValenceXY3Umbrella: ([Atom.N, Atom.H, Atom.H, Atom.H], [1.01, 1.01, 1.01, 0.0, 0.0, 0.4]),
     C.ValenceZXY3SymTau: (
         [Atom.C, Atom.F, Atom.H, Atom.H, Atom.H],
         [1.38, 1.09, 1.09, 1.09, 1.9, 1.9, 1.9, 0.0, 0.0],
@@ -81,25 +80,26 @@ def test_transformed_and_framed_systems_keep_metadata():
 
 
 @pytest.mark.parametrize(
-    "module, old, new",
+    "module, old",
     [
-        ("pyhami.molecules.h2o.coords", "XYZCoords", C.ValenceXY2),
-        ("pyhami.molecules.h2s.coords", "XYZCoords", C.ValenceXY2),
-        ("pyhami.molecules.ocs.coords", "XYZCoords", C.ValenceXYZ),
-        ("pyhami.molecules.hcn.coords", "JacobiCoords", C.JacobiXYZ),
-        ("pyhami.molecules.h2o2.coords", "XYZTCoords", C.ValenceX2Y2),
-        ("pyhami.molecules.h2co.coords", "X2YZCoords", C.ValenceZXY2),
-        ("pyhami.molecules.nh3.coords", "X3YCoords", C.MorbidXY3),
-        ("pyhami.molecules.ch3f.coords", "RAlphaSymTau", C.ValenceZXY3SymTau),
-        ("pyhami.molecules.h2s.coords.xyz", "XYZCoords", C.ValenceXY2),
-        ("pyhami.core.zmatrix", "ZMatrixCoords", C.ZMatrix),
+        ("pyhami.coords", "MorbidXY3"),
+        ("pyhami.core.zmatrix", "ZMatrixCoords"),
+        ("pyhami.molecules.h2o.coords", "XYZCoords"),
+        ("pyhami.molecules.h2s.coords", "XYZCoords"),
+        ("pyhami.molecules.ocs.coords", "XYZCoords"),
+        ("pyhami.molecules.hcn.coords", "JacobiCoords"),
+        ("pyhami.molecules.h2o2.coords", "XYZTCoords"),
+        ("pyhami.molecules.h2co.coords", "X2YZCoords"),
+        ("pyhami.molecules.nh3.coords", "X3YCoords"),
+        ("pyhami.molecules.ch3f.coords", "RAlphaSymTau"),
+        ("pyhami.molecules.h2s.pes", "Tyuterev"),
+        ("pyhami.molecules.h2s.pes", "TyuterevFortran"),
+        ("pyhami.molecules.hcn.pes", "Harris"),
+        ("pyhami.molecules.hcn.pes", "HarrisFortran"),
+        ("pyhami.molecules.nh3.pes", "PolyanskiFortran"),
     ],
 )
-def test_deprecated_aliases(module, old, new):
+def test_old_names_removed(module, old):
     import importlib
 
-    mod = importlib.import_module(module)
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        assert getattr(mod, old) is new
-    assert any(issubclass(x.category, DeprecationWarning) for x in w)
+    assert not hasattr(importlib.import_module(module), old)

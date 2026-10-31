@@ -28,7 +28,7 @@ from pyhami.core.pes import PES
 from pyhami.masses import Atom, molecular_masses
 from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 
 Q_TILDE = jnp.array([0.13, -0.21, 0.37])
 
@@ -84,8 +84,8 @@ def test_no_transform_is_untouched():
 
 def test_rebind_matches_construction():
     base, _, tc = _systems()
-    built = Tyuterev(tc)
-    rebound = Tyuterev(base).rebind(tc)
+    built = Azzam(tc)
+    rebound = Azzam(base).rebind(tc)
     assert float(rebound(Q_TILDE)) == float(built(Q_TILDE))
 
 
@@ -93,19 +93,19 @@ def test_rebind_does_not_call_init():
     """rebind must not re-run the constructor -- for FortranPES that would
     re-open the shared library and register new FFI targets."""
     base, _, tc = _systems()
-    pes = Tyuterev(base)
+    pes = Azzam(base)
     called = []
-    orig = Tyuterev.__init__
+    orig = Azzam.__init__
 
     def spy(self, *a, **kw):
         called.append(1)
         return orig(self, *a, **kw)
 
-    Tyuterev.__init__ = spy
+    Azzam.__init__ = spy
     try:
         rebound = pes.rebind(tc)
     finally:
-        Tyuterev.__init__ = orig
+        Azzam.__init__ = orig
 
     assert called == []
     assert rebound is not pes
@@ -115,6 +115,6 @@ def test_rebind_does_not_call_init():
 
 def test_rebind_back_to_plain_coords():
     base, _, tc = _systems()
-    pes = Tyuterev(base)
+    pes = Azzam(base)
     q_phys = jnp.array([1.34, 1.34, 1.61])
     assert float(pes.rebind(tc).rebind(base)(q_phys)) == float(pes(q_phys))

@@ -48,7 +48,7 @@ jax.config.update("jax_enable_x64", True)
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 from utils import hermite_basis
@@ -114,11 +114,11 @@ transf_coords = TransformedCoordinateSystem(base_coords, transf)
 
 # Approach 1: KEO/PES in flow coordinates
 keo_transf = KEO(transf_coords)
-pes_transf = Tyuterev(transf_coords)
+pes_transf = Azzam(transf_coords)
 
 # Approach 2: KEO/PES in original physical coordinates
 keo_orig = KEO(base_coords)
-pes_orig = Tyuterev(base_coords)
+pes_orig = Azzam(base_coords)
 
 ndof = 3
 

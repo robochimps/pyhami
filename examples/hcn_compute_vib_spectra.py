@@ -1,5 +1,5 @@
 """
-Computes vibrational spectra for HCN using the Harris PES and the Podolsky
+Computes vibrational spectra for HCN using the VanMourik PES and the Podolsky
 form of the KEO. An iResNet coordinate transformation is loaded from
 HuggingFace and used to obtain improved accuracy.
 
@@ -36,7 +36,7 @@ jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.hcn.coords import JacobiXYZ, HCNIResNetTransformation
-from pyhami.molecules.hcn.pes import Harris
+from pyhami.molecules.hcn.pes import VanMourik
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 from utils import hermite_basis, podolsky_T_full
@@ -49,7 +49,7 @@ if __name__ == "__main__":
     transf      = HCNIResNetTransformation()
 
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    pes = Harris(transf_coords)
+    pes = VanMourik(transf_coords)
     keo = KEO(transf_coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))

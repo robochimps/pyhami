@@ -9,14 +9,14 @@ Old PES  ``pyhami.molecules.hcn.hcn_VQZANO._potv``
               gamma = angle in **radians**  (cos computed internally)
   Units out : **cm⁻¹**
 
-New PES  ``pyhami.molecules.hcn.pes.Harris``
-  Signature : Harris(coord_system)((r, R, gamma))
+New PES  ``pyhami.molecules.hcn.pes.VanMourik``
+  Signature : VanMourik(coord_system)((r, R, gamma))
   Units in  : r, R in **Ångström** (canonical Å/rad convention)
               gamma = angle in **radians**
   Units out : **cm⁻¹**
 
 Equivalence (PES):
-  _potv_old(r_Å, R_Å, γ_rad)  ==  Harris(coords)(r_Å, R_Å, γ_rad)
+  _potv_old(r_Å, R_Å, γ_rad)  ==  VanMourik(coords)(r_Å, R_Å, γ_rad)
 
 Old KEO  (verbatim from the training scripts)
   Signature : _gmat_old(x)  where  physical = x + XREF
@@ -51,7 +51,7 @@ from scipy import constants
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import JacobiXYZ
 from pyhami.core.keo import JacobiKEO
-from pyhami.molecules.hcn.pes import Harris as _Harris
+from pyhami.molecules.hcn.pes import VanMourik as _VanMourik
 from utils.hcn_VQZANO import _potv as _potv_old
 
 jax.config.update("jax_enable_x64", True)
@@ -114,7 +114,7 @@ if __name__ == "__main__":
     coords  = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
     keo     = JacobiKEO(coords)
     pes_old = _potv_old                # (r_Å, R_Å, gamma_rad) → cm⁻¹
-    pes_new = _Harris(coords)          # (r_Å, R_Å, gamma_rad) → cm⁻¹
+    pes_new = _VanMourik(coords)          # (r_Å, R_Å, gamma_rad) → cm⁻¹
 
     batch_pes_old = jax.jit(jax.vmap(pes_old))
     batch_pes_new = jax.jit(jax.vmap(pes_new))

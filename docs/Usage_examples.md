@@ -13,8 +13,8 @@ pyhami/
 ├── core/            # coords, keo, pes, dms, iresnet — molecule-independent
 └── molecules/
     └── h2s/
-        ├── coords/  # XYZCoords, linear & iResNet transformations
-        ├── pes/     # Tyuterev (JAX) + TyuterevFortran (Enzyme/FFI)
+        ├── coords/  # re-exports ValenceXY2; linear & iResNet transformations
+        ├── pes/     # Azzam (JAX) + AzzamFortran (Enzyme/FFI)
         └── dms/     # Azzam dipole surface
 ```
 
@@ -32,17 +32,17 @@ import jax, jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords
-from pyhami.molecules.h2s.pes import Tyuterev
-from pyhami.molecules.h2s.dms import Azzam
+from pyhami.coords import ValenceXY2
+from pyhami.molecules.h2s.pes import Azzam
+from pyhami.molecules.h2s.dms import Azzam as AzzamDipole  # PES and DMS share the first author
 from pyhami.core.keo import KEO
 
 masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-coords = XYZCoords(masses)
+coords = ValenceXY2(masses)
 
 keo = KEO(coords)
-pes = Tyuterev(coords)
-dms = Azzam(coords)
+pes = Azzam(coords)
+dms = AzzamDipole(coords)
 
 q = jnp.array([1.34, 1.34, 1.63])   # r1, r2 [Å], alpha [rad]
 
@@ -69,13 +69,13 @@ V_batch = jax.jit(jax.vmap(pes))(Q)        # (N,)
 
 ## Fortran potentials
 
-A Fortran surface is used exactly like a JAX-native one; `TyuterevFortran` is a
-drop-in replacement for `Tyuterev`:
+A Fortran surface is used exactly like a JAX-native one; `AzzamFortran` is a
+drop-in replacement for `Azzam`:
 
 ```python
-from pyhami.molecules.h2s.pes import TyuterevFortran
+from pyhami.molecules.h2s.pes import AzzamFortran
 
-pes_f = TyuterevFortran(coords)
+pes_f = AzzamFortran(coords)
 V  = jax.jit(pes_f)(q)
 dV = jax.grad(pes_f)(q)      # derivative computed by Enzyme
 ```
@@ -94,15 +94,16 @@ work natively in the optimised flow coordinates q̃ — no manual Jacobians
 required:
 
 ```python
-from pyhami.molecules.h2s.coords import XYZCoords, H2SIResNetTransformation
+from pyhami.coords import ValenceXY2
+from pyhami.molecules.h2s.coords import H2SIResNetTransformation
 from pyhami.core.coords import TransformedCoordinateSystem
 
-base_coords   = XYZCoords(masses)
+base_coords   = ValenceXY2(masses)
 transf        = H2SIResNetTransformation()        # pulled from Hugging Face
 transf_coords = TransformedCoordinateSystem(base_coords, transf)
 
 keo = KEO(transf_coords)
-pes = Tyuterev(transf_coords)
+pes = Azzam(transf_coords)
 
 q_tilde = jnp.array([0.0, 0.0, 0.0])   # geometry in flow coordinates
 G = jax.jit(keo.Gmat)(q_tilde)         # G-matrix in flow coordinates [cm⁻¹]
@@ -125,7 +126,7 @@ a different isotopologue by changing the masses of the base coordinate system:
 
 ```python
 masses_d2s = molecular_masses([Atom.S, Atom.D, Atom.D])
-coords_d2s = TransformedCoordinateSystem(XYZCoords(masses_d2s), transf)
+coords_d2s = TransformedCoordinateSystem(ValenceXY2(masses_d2s), transf)
 keo_d2s    = KEO(coords_d2s)           # D2S in the coordinates trained for H2S
 ```
 
@@ -145,7 +146,7 @@ transf = H2SIResNetTransformation(trainable=True)
 def loss(transf):
     tc  = TransformedCoordinateSystem(base_coords, transf)
     keo = KEO(tc)
-    pes = Tyuterev(tc)
+    pes = Azzam(tc)
     return my_objective(keo, pes)     # e.g. the sum of the lowest eigenvalues
 
 opt   = optax.adam(1e-4)
@@ -176,7 +177,7 @@ the current coordinates with `rebind`, which avoids reopening the shared library
 on every trace:
 
 ```python
-pes0 = TyuterevFortran(base_coords)          # once, outside the loss
+pes0 = AzzamFortran(base_coords)          # once, outside the loss
 
 def loss(transf):
     tc = TransformedCoordinateSystem(base_coords, transf)

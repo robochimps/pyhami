@@ -1,7 +1,7 @@
 """Performance study: JAX-native vs Fortran/Enzyme potential energy surfaces.
 
 Covers every molecule for which Pyhami ships both implementations of the
-same surface: H2S (Tyuterev), HCN (Harris), NH3 (Polyansky), CH3F (Owens).
+same surface: H2S (Azzam), HCN (VanMourik), NH3 (Polyansky), CH3F (Owens).
 
 For each molecule the script reports
 
@@ -72,18 +72,18 @@ def build(molecule: str, backend: str | None = None):
 
     if molecule == "h2s":
         from pyhami.coords import ValenceXY2
-        from pyhami.molecules.h2s.pes import Tyuterev as J, TyuterevFortran as F
+        from pyhami.molecules.h2s.pes import Azzam as J, AzzamFortran as F
         c = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
         q0, s = [1.3359, 1.3359, 1.6104], [0.05, 0.05, 0.08]
     elif molecule == "hcn":
         from pyhami.coords import JacobiXYZ
-        from pyhami.molecules.hcn.pes import Harris as J, HarrisFortran as F
+        from pyhami.molecules.hcn.pes import VanMourik as J, VanMourikFortran as F
         c = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
         q0, s = [1.1528, 1.6857, 1.5708], [0.05, 0.08, 0.20]
     elif molecule == "nh3":
-        from pyhami.coords import MorbidXY3
-        from pyhami.molecules.nh3.pes import Polyansky as J, PolyanskiFortran as F
-        c = MorbidXY3(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H]))
+        from pyhami.coords import ValenceXY3Umbrella
+        from pyhami.molecules.nh3.pes import Polyansky as J, PolyanskyFortran as F
+        c = ValenceXY3Umbrella(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H]))
         q0, s = [1.012, 1.012, 1.012, 0.1, 0.1, 0.05], [0.03] * 3 + [0.05] * 3
     elif molecule == "ch3f":
         from pyhami.coords import ValenceZXY3SymTau

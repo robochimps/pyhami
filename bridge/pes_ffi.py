@@ -1,4 +1,4 @@
-"""XLA FFI bridge for the H2S Tyuterev PES — low-level batch API.
+"""XLA FFI bridge for the H2S Azzam PES — low-level batch API.
 
 Registers two JAX FFI targets backed by libpes_ffi.{dylib,so}:
 
@@ -7,7 +7,7 @@ Registers two JAX FFI targets backed by libpes_ffi.{dylib,so}:
 
 These are the raw batch entry points.  For the standard PES class
 interface (scalar __call__, jax.grad, jax.hessian, jax.vmap) use
-:class:`pyhami.molecules.H2S.pes.TyuterevFortran` instead.
+:class:`pyhami.molecules.H2S.pes.AzzamFortran` instead.
 
 Direct batch usage (when you want to bypass the class layer):
 
@@ -23,7 +23,7 @@ vmap_method="broadcast_all"
 The underlying FFI handlers accept any leading batch dimension.
 Setting broadcast_all means jax.vmap over these functions adds another
 batch dimension and routes it to the same handler in one dispatch —
-consistent with the TyuterevFortran scalar interface.
+consistent with the AzzamFortran scalar interface.
 """
 
 from __future__ import annotations

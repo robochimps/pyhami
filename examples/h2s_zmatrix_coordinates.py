@@ -1,6 +1,6 @@
 """Z-matrix coordinates and CoordinateChange — H₂S example.
 
-The Tyuterev PES of H₂S is fitted in valence coordinates
+The Azzam PES of H₂S is fitted in valence coordinates
 
     q_val = (r(S-H1), r(S-H2), a(H1-S-H2))
 
@@ -34,7 +34,7 @@ jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import ValenceXY2
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, CoordinateChange
 from pyhami.coords import ZMatrix
@@ -52,7 +52,7 @@ if __name__ == "__main__":
     # ── Valence coordinates: the coordinates of the PES ───────────────────────
     masses  = molecular_masses([Atom.S, Atom.H, Atom.H])
     valence = ValenceXY2(masses)
-    pes_val = Tyuterev(valence)
+    pes_val = Azzam(valence)
     keo_val = KEO(valence)
 
     q_eq_val = jnp.array(optimize.minimize(
@@ -74,7 +74,7 @@ if __name__ == "__main__":
     change = CoordinateChange(valence, zmat)            # q_val ↔ q_z via Cartesians
     coords = TransformedCoordinateSystem(valence, change)
 
-    pes_z = Tyuterev(coords)      # takes q_z, evaluates the PES at q_val(q_z)
+    pes_z = Azzam(coords)      # takes q_z, evaluates the PES at q_val(q_z)
     keo_z = KEO(coords)           # same as KEO(zmat): the KEO in q_z
 
     q_eq_z = change.forward(q_eq_val)

@@ -3,7 +3,7 @@
 The old potential takes bond angles directly:
     poten((r1, r2, r3, alpha1, alpha2, alpha3))   [angles in rad, energy in cm⁻¹]
 
-The new class (Polyansky) takes MORBID coordinates:
+The new class (Polyansky) takes umbrella valence coordinates:
     pes((r1, r2, r3, s4, s5, tau))
 
 The wrapper ``_potential(q)`` converts MORBID → bond angles before calling the
@@ -28,7 +28,7 @@ from numpy.polynomial.hermite import hermgauss
 from scipy import optimize
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.nh3.coords_x3y import MorbidXY3
+from pyhami.molecules.nh3.coords_x3y import ValenceXY3Umbrella
 from pyhami.core.keo import KEO
 from pyhami.molecules.nh3.pes import Polyansky
 from utils.nh3_polyansky import poten as potv   # old implementation; takes (r1,r2,r3,alpha1,alpha2,alpha3)
@@ -37,7 +37,7 @@ jax.config.update("jax_enable_x64", True)
 
 
 def _potential(q):
-    """Wrap the old ``poten`` function to accept MORBID coordinates.
+    """Wrap the old ``poten`` function to accept umbrella valence coordinates.
 
     Converts ``(r1, r2, r3, s4, s5, tau)`` to ``(r1, r2, r3, alpha1, alpha2,
     alpha3)`` using the MORBID dot-product formula, then calls ``potv``
@@ -66,7 +66,7 @@ if __name__ == "__main__":
 
     # ── Coordinate system, KEO, and PES instances ─────────────────────────────
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = MorbidXY3(masses)
+    coords = ValenceXY3Umbrella(masses)
     keo    = KEO(coords)
 
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))

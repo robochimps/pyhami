@@ -30,7 +30,7 @@ from pyhami.masses import Atom, molecular_masses
 from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 
 Q_PHYS = jnp.array([1.40, 1.39, 1.62])
 Q_TILDE = jnp.array([0.13, -0.21, 0.37])
@@ -43,7 +43,7 @@ def _masses():
 def _stack(transf):
     """Everything downstream of the transformation, at one geometry."""
     tc = TransformedCoordinateSystem(ValenceXY2(_masses()), transf)
-    keo, pes = KEO(tc), Tyuterev(tc)
+    keo, pes = KEO(tc), Azzam(tc)
     return {
         "fwd": transf.forward(Q_PHYS),
         "inv": transf.inverse(Q_TILDE),

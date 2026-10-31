@@ -3,7 +3,7 @@
 Both backends share the identical calling convention::
 
     coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
-    pes = Harris(coords)             # or HarrisFortran(coords)
+    pes = VanMourik(coords)             # or VanMourikFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(r)            # (N, 3) → (N,)  [cm⁻¹]
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(r)  # (N, 3) → (N, 3)
 
@@ -30,7 +30,7 @@ This produces:
   r[:, 1]  — R values centred at R_eq [Å]
   r[:, 2]  — gamma values in [0, π] [rad]
 
-All three are in the Å/rad convention expected by Harris() and HarrisFortran().
+All three are in the Å/rad convention expected by VanMourik() and VanMourikFortran().
 
 Checks:
   - Energy values agree to 1e-6 cm⁻¹
@@ -49,7 +49,7 @@ from numpy.polynomial.legendre import leggauss
 
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import JacobiXYZ
-from pyhami.molecules.hcn.pes import Harris, HarrisFortran
+from pyhami.molecules.hcn.pes import VanMourik, VanMourikFortran
 
 jax.config.update("jax_enable_x64", True)
 
@@ -58,8 +58,8 @@ if __name__ == "__main__":
 
     # Coordinate system and PES instances
     coords      = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
-    pes_jax     = Harris(coords)
-    pes_fortran = HarrisFortran(coords)
+    pes_jax     = VanMourik(coords)
+    pes_fortran = VanMourikFortran(coords)
 
     # Identical interface
     batch_energy_jax     = jax.jit(jax.vmap(pes_jax))

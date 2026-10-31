@@ -26,7 +26,7 @@ from pyhami.core.zmatrix import ZMatrix, bond_angle, dihedral_angle
 from pyhami.molecules.h2s.coords import ValenceXY2 as H2S
 from pyhami.coords import ValenceX2Y2
 from pyhami.coords import ValenceZXY2
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.molecules.h2s.pes import Azzam
 
 jax.config.update("jax_enable_x64", True)
 
@@ -217,8 +217,8 @@ def test_coordinate_change_pes_in_new_zmatrix():
     change = CoordinateChange(old, new)
     coords = TransformedCoordinateSystem(old, change)
 
-    pes_old = Tyuterev(old)
-    pes_new = Tyuterev(coords)                 # PES now takes the new coordinates
+    pes_old = Azzam(old)
+    pes_new = Azzam(coords)                 # PES now takes the new coordinates
     for q_old in _displaced(jnp.array([1.336, 1.336, 1.61])):
         q_new = change.forward(q_old)
         np.testing.assert_allclose(change.inverse(q_new), q_old, atol=1e-12)

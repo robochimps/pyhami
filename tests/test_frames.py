@@ -30,7 +30,7 @@ from pyhami.coords import ValenceXYZ as OCS
 from pyhami.coords import JacobiXYZ
 from pyhami.coords import ValenceX2Y2
 from pyhami.coords import ValenceZXY2
-from pyhami.coords import MorbidXY3
+from pyhami.coords import ValenceXY3Umbrella
 from pyhami.coords import ValenceZXY3SymTau
 
 jax.config.update("jax_enable_x64", True)
@@ -43,7 +43,7 @@ MOLECULES = {
     "h2co": (lambda: ValenceZXY2(mm([A.C, A.O, A.H, A.H])), [1.205, 1.10, 1.10, 2.12, 2.12, np.pi], True),
     "h2o2": (lambda: ValenceX2Y2(mm([A.O, A.O, A.H, A.H])), [1.45, 0.96, 0.96, 1.75, 1.75, 1.95], True),
     "hcn":  (lambda: JacobiXYZ(mm([A.H, A.C, A.N])), [1.155, 1.65, 0.4], True),
-    "nh3":  (lambda: MorbidXY3(mm([A.N, A.H, A.H, A.H])), [1.012, 1.012, 1.012, 0.0, 0.0, 0.38], False),
+    "nh3":  (lambda: ValenceXY3Umbrella(mm([A.N, A.H, A.H, A.H])), [1.012, 1.012, 1.012, 0.0, 0.0, 0.38], False),
     "ch3f": (lambda: ValenceZXY3SymTau(mm([A.C, A.F, A.H, A.H, A.H])),
              [1.38, 1.09, 1.09, 1.09, 1.89, 1.89, 1.89, 0.0, 0.0], False),
 }

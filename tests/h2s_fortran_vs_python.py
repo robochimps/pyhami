@@ -3,7 +3,7 @@
 Both backends share the identical calling convention::
 
     coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
-    pes = Tyuterev(coords)           # or TyuterevFortran(coords)
+    pes = Azzam(coords)           # or AzzamFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(coords)         # (N, 3) → (N,)
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(coords)  # (N, 3) → (N, 3)
 
@@ -23,7 +23,7 @@ from scipy import optimize
 from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import ValenceXY2
 from pyhami.core.keo import KEO
-from pyhami.molecules.h2s.pes import Tyuterev, TyuterevFortran
+from pyhami.molecules.h2s.pes import Azzam, AzzamFortran
 
 jax.config.update("jax_enable_x64", True)
 
@@ -38,8 +38,8 @@ if __name__ == "__main__":
  
     # PES instances — pass the ValenceXY2 for type validation
     coords_xyz  = ValenceXY2(masses)
-    pes_jax     = Tyuterev(coords_xyz)
-    pes_fortran = TyuterevFortran(coords_xyz)
+    pes_jax     = Azzam(coords_xyz)
+    pes_fortran = AzzamFortran(coords_xyz)
 
     # Identical interface: jax.vmap over a scalar __call__
     batch_energy_jax     = jax.jit(jax.vmap(pes_jax))

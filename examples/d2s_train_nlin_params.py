@@ -7,7 +7,7 @@ from pyhami.masses import molecular_masses, Atom
 from pyhami.coords import ValenceXY2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 
-from pyhami.molecules.h2s.pes import Tyuterev, TyuterevFortran
+from pyhami.molecules.h2s.pes import Azzam, AzzamFortran
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
 import sys
@@ -195,9 +195,9 @@ if __name__ == "__main__":
     # registers FFI targets in the constructor, so it must not be rebuilt per
     # trace -- inside the loss it is rebound with .rebind().
     if PES_BACKEND == "fortran":
-        pes0 = TyuterevFortran(base_coords)
+        pes0 = AzzamFortran(base_coords)
     else:
-        pes0 = Tyuterev(base_coords)
+        pes0 = Azzam(base_coords)
 
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
     xi, w = hermgauss(20)
