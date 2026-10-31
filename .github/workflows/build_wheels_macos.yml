@@ -77,8 +77,8 @@ jobs:
       - name: Basic import checks
         run: |
           source test_env/bin/activate
-          python -c "from pyhami.molecules.hcn.pes import HarrisFortran; print('HCN ok')"
-          python -c "from pyhami.molecules.h2s.pes import Tyuterev;      print('H2S ok')"
+          python -c "from pyhami.molecules.hcn.pes import VanMourikFortran; print('HCN ok')"
+          python -c "from pyhami.molecules.h2s.pes import Azzam;      print('H2S ok')"
           python -c "from pyhami.molecules.nh3.pes import Polyansky;     print('NH3 ok')"
 
   # Job 3: Publish to TestPyPI
