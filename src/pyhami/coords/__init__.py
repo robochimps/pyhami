@@ -9,7 +9,7 @@ Naming
 Class names follow ``<Family><Topology>[<Variant>]``:
 
 * **Family** — the kind of coordinates: ``Valence``, ``Jacobi``,
-  ``Morbid``, ``Cartesian``, ``ZMatrix``.
+  ``Cartesian``, ``ZMatrix``.
 * **Topology** — spectroscopic notation for the molecule type.  X is the
   central atom (or central pair), Y are equivalent ligands, Z is a distinct
   ligand: ``XY2`` (H₂O), ``XYZ`` (OCS), ``XY3`` (NH₃), ``ZXY2`` (H₂CO),
@@ -32,7 +32,7 @@ Class                  Example     Coordinates
 ``JacobiXYZ``          HCN         r, R, gamma
 ``ValenceX2Y2``        H₂O₂        r0, r1, r2, alpha1, alpha2, tau
 ``ValenceZXY2``        H₂CO        r0, r1, r2, alpha1, alpha2, tau
-``MorbidXY3``          NH₃         r1, r2, r3, s4, s5, tau
+``ValenceXY3Umbrella`` NH₃         r1, r2, r3, s4, s5, tau
 ``ValenceZXY3SymTau``  CH₃F        r0–r3, alpha1–alpha3, stau1, stau2
 ``Cartesian``          HCOOH       x1, y1, z1, …
 ``ZMatrix``            any         from a user-supplied Z-matrix
@@ -44,9 +44,9 @@ from pyhami.coords.valence import (
     ValenceX2Y2,
     ValenceZXY2,
     ValenceZXY3SymTau,
+    ValenceXY3Umbrella,
 )
 from pyhami.coords.jacobi import JacobiXYZ
-from pyhami.coords.morbid import MorbidXY3
 from pyhami.coords.cartesian import Cartesian
 from pyhami.core.zmatrix import ZMatrix
 
@@ -57,7 +57,7 @@ __all__ = [
     "ValenceZXY2",
     "ValenceZXY3SymTau",
     "JacobiXYZ",
-    "MorbidXY3",
+    "ValenceXY3Umbrella",
     "Cartesian",
     "ZMatrix",
 ]

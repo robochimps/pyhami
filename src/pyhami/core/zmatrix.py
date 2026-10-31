@@ -214,16 +214,3 @@ class ZMatrix(CoordinateSystem):
             ]))
 
         return {"min_sin_reference_angle": float(jnp.min(jax.vmap(min_sin)(q_batch)))}
-
-
-def __getattr__(name):
-    # Deprecated alias kept for one release (see CONTRIBUTING.md, "Naming coordinate systems").
-    if name == "ZMatrixCoords":
-        import warnings
-        warnings.warn(
-            "ZMatrixCoords is deprecated; use pyhami.coords.ZMatrix",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return ZMatrix
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
