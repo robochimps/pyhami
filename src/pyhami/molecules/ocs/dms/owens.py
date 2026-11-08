@@ -20,7 +20,7 @@ import numpy as np
 from jax import numpy as jnp
 
 from pyhami.core.dms import DipoleSurface
-from pyhami.coords import ValenceXYZ
+from pyhami.coords import xyz
 
 jax.config.update("jax_enable_x64", True)
 
@@ -747,13 +747,13 @@ PARAMS_VAL = np.array([float(elem) for elem in PARAMS_STRING.split()[3::4]])
 
 # Input in valence-bond coordinates is assumed
 def _dipole(q, q_to_cartesian):
-    xyz = q_to_cartesian(q)  # OCS ValenceXYZ order: C, O, S
-    xyz_C = xyz[0]
-    xyz = xyz - xyz_C
+    cart = q_to_cartesian(q)  # OCS xyz.Valence order: C, O, S
+    cart_C = cart[0]
+    cart = cart - cart_C
 
-    roc = jnp.linalg.norm(xyz[1])
-    rcs = jnp.linalg.norm(xyz[2])
-    ros = jnp.linalg.norm(xyz[1] - xyz[2])
+    roc = jnp.linalg.norm(cart[1])
+    rcs = jnp.linalg.norm(cart[2])
+    ros = jnp.linalg.norm(cart[1] - cart[2])
 
     rocref = 1.158214
     rcsref = 1.565817
@@ -782,7 +782,7 @@ def _dipole(q, q_to_cartesian):
     afunc2 = jnp.concatenate((afunc2, afunc2))
 
     afunc = jnp.concatenate(
-        (afunc1[:n, None] * xyz[1], afunc2[n:, None] * xyz[2]), axis=0
+        (afunc1[:n, None] * cart[1], afunc2[n:, None] * cart[2]), axis=0
     )
     dip = jnp.dot(PARAMS_VAL, afunc)
     return dip
@@ -793,7 +793,7 @@ class Owens(DipoleSurface):
 
     Interface consistent with the framework::
 
-        coords = ValenceXYZ(molecular_masses([Atom.C, Atom.O, Atom.S]))
+        coords = xyz.Valence(molecular_masses([Atom.C, Atom.O, Atom.S]))
         dms = Owens(coords)
         mu       = dms(q)                          # q: (3,) → (3,) [Debye]
         batch_mu = jax.jit(jax.vmap(dms))(q_batch) # (N, 3) → (N, 3)
@@ -805,13 +805,13 @@ class Owens(DipoleSurface):
     Parameters
     ----------
     coord_system : CoordinateSystem
-        OCS :class:`~pyhami.coords.ValenceXYZ` (or a
+        OCS :class:`~pyhami.coords.xyz.Valence` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
         one).  Used for type validation, the Cartesian embedding, and
         transparent transformed-coordinate support.
     """
 
-    _coord_system_type = ValenceXYZ
+    _coord_system_type = xyz.Valence
 
     def __init__(self, coord_system) -> None:
         super().__init__(coord_system)

@@ -1,14 +1,24 @@
-"""Cartesian coordinate system for surfaces defined directly in Cartesians."""
+"""Coordinate systems for any number of atoms, with no topology (HCOOH, …).
+
+* :class:`Cartesian` — the 3N Cartesian coordinates themselves.
+* :class:`ZMatrix` — internal coordinates from a user-supplied Z-matrix
+  (defined in :mod:`pyhami.core.zmatrix`, re-exported here).
+
+Molecules in pyhami using these systems:
+
+* HCOOH — :class:`Cartesian` (:mod:`pyhami.molecules.hcooh`)
+"""
 from __future__ import annotations
 
 import jax
 import jax.numpy as jnp
 
 from pyhami.core.coords import CoordinateSystem
+from pyhami.core.zmatrix import ZMatrix
 
 jax.config.update("jax_enable_x64", True)
 
-__all__ = ["Cartesian"]
+__all__ = ["Cartesian", "ZMatrix"]
 
 
 class Cartesian(CoordinateSystem):

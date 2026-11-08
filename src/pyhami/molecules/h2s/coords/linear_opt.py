@@ -21,14 +21,14 @@ Usage
 ::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.coords import ValenceXY2
+    from pyhami.coords import xy2
     from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
     from pyhami.core.coords import TransformedCoordinateSystem
     from pyhami.molecules.h2s.pes import Azzam
     from pyhami.core.keo import KEO
 
     masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = ValenceXY2(masses)
+    base_coords = xy2.Valence(masses)
     transf      = H2SLinearOptTransformation()
 
     # Wrap the base coordinates with the transformation, then build the

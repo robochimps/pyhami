@@ -28,7 +28,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.pes import PES
-from pyhami.coords import JacobiXYZ
+from pyhami.coords import xyz
 
 jax.config.update("jax_enable_x64", True)
 
@@ -683,9 +683,9 @@ class VanMourik(PES):
 
     Parameters
     ----------
-    coord_system : JacobiXYZ
+    coord_system : xyz.Jacobi
         Jacobi coordinate system for the HCN molecule.  Must be a
-        :class:`~pyhami.coords.JacobiXYZ` instance
+        :class:`~pyhami.coords.xyz.Jacobi` instance
         (typically built with H, C, N masses).
 
     Examples
@@ -693,11 +693,11 @@ class VanMourik(PES):
     ::
 
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.coords import JacobiXYZ
+        from pyhami.coords import xyz
         from pyhami.molecules.hcn.pes import VanMourik
         import jax, jax.numpy as jnp
 
-        coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+        coords = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
         pes    = VanMourik(coords)
 
         q = jnp.array([1.1528, 1.6857, 0.0])      # r [Å], R [Å], gamma [rad]
@@ -706,9 +706,9 @@ class VanMourik(PES):
         batch_e  = jax.jit(jax.vmap(pes))(q[None]) # (N,) [cm⁻¹]
     """
 
-    _coord_system_type = JacobiXYZ
+    _coord_system_type = xyz.Jacobi
 
-    def __init__(self, coord_system: JacobiXYZ) -> None:
+    def __init__(self, coord_system: xyz.Jacobi) -> None:
         super().__init__(coord_system)
 
     def __call__(self, q: jax.Array) -> jax.Array:
@@ -739,7 +739,7 @@ class VanMourik(PES):
 
 if __name__ == '__main__':
     from pyhami.masses import molecular_masses, Atom
-    _coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    _coords = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes = VanMourik(_coords)
     # Reference geometry: (smallr=2.228551927 Bohr, bigr=2.411733056 Bohr,
     # xgamma=0.428692561) — converted here to the canonical Å/rad convention.

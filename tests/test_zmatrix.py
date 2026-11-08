@@ -23,9 +23,8 @@ from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, CoordinateChange
 from pyhami.core.frames import Eckart
 from pyhami.core.zmatrix import ZMatrix, bond_angle, dihedral_angle
-from pyhami.molecules.h2s.coords import ValenceXY2 as H2S
-from pyhami.coords import ValenceX2Y2
-from pyhami.coords import ValenceZXY2
+from pyhami.coords.xy2 import Valence as H2S
+from pyhami.coords import x2y2, zxy2
 from pyhami.molecules.h2s.pes import Azzam
 
 jax.config.update("jax_enable_x64", True)
@@ -123,9 +122,9 @@ def test_geometry_reproduces_q(masses, zmat, q0):
 HAND_WRITTEN = {
     "h2s": (H2S(mm([A.S, A.H, A.H])), [(), (0,), (0, 1)], [1.40, 1.30, 1.75],
             lambda q: q),
-    "h2o2": (ValenceX2Y2(H2O2_MASSES), H2O2_ZMAT, [1.45, 0.97, 0.95, 1.75, 1.80, 1.95],
+    "h2o2": (x2y2.Valence(H2O2_MASSES), H2O2_ZMAT, [1.45, 0.97, 0.95, 1.75, 1.80, 1.95],
              lambda q: jnp.array([q[0], q[1], q[3], q[2], q[4], -q[5]])),
-    "h2co": (ValenceZXY2(mm([A.C, A.O, A.H, A.H])), [(), (0,), (0, 1), (0, 1, 2)],
+    "h2co": (zxy2.Valence(mm([A.C, A.O, A.H, A.H])), [(), (0,), (0, 1), (0, 1, 2)],
              [1.21, 1.10, 1.11, 2.10, 2.14, 3.0],
              lambda q: jnp.array([q[0], q[1], q[3], q[2], q[4], -q[5]])),
 }

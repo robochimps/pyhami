@@ -11,7 +11,7 @@ Frames are themselves :class:`CoordinateSystem` objects, so they plug into
 :class:`~pyhami.core.keo.KEO` and compose with
 :class:`~pyhami.core.coords.TransformedCoordinateSystem`::
 
-    base   = ValenceXY2(masses)
+    base   = xy2.Valence(masses)
     coords = Eckart(base, q_ref=q_eq)          # or PAS(base, q_ref=q_eq)
     keo    = KEO(coords)
 

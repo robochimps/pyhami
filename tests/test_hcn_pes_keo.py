@@ -49,7 +49,7 @@ from numpy.polynomial.legendre import leggauss
 from scipy import constants
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import JacobiXYZ
+from pyhami.coords import xyz
 from pyhami.core.keo import JacobiKEO
 from pyhami.molecules.hcn.pes import VanMourik as _VanMourik
 from utils.hcn_VQZANO import _potv as _potv_old
@@ -111,7 +111,7 @@ def _gmat_old(x):
 if __name__ == "__main__":
 
     # ── Coordinate system, KEO, and PES instances ─────────────────────────
-    coords  = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    coords  = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
     keo     = JacobiKEO(coords)
     pes_old = _potv_old                # (r_Å, R_Å, gamma_rad) → cm⁻¹
     pes_new = _VanMourik(coords)          # (r_Å, R_Å, gamma_rad) → cm⁻¹

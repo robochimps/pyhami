@@ -22,13 +22,13 @@ jax.config.update("jax_enable_x64", True)
 from pyhami.core.coords import TransformedCoordinateSystem
 from pyhami.core.keo import KEO
 from pyhami.masses import Atom, molecular_masses
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
 from pyhami.molecules.h2s.pes import Azzam
 
 try:
     from pyhami.molecules.h2s.pes import AzzamFortran
-    _fortran = AzzamFortran(ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H])))
+    _fortran = AzzamFortran(xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H])))
 except Exception as exc:                      # library missing or unloadable
     _fortran = None
     _why = str(exc)
@@ -38,7 +38,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def _setup():
-    base = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    base = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
     return base, Azzam(base), AzzamFortran(base)
 
 

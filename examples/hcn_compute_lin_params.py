@@ -4,8 +4,7 @@ corresponds to the equilibrium geometry, while the scaling parameter is chosen t
 
 """
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import ValenceZXY2
-from pyhami.coords import JacobiXYZ
+from pyhami.coords import zxy2, xyz
 from pyhami.core.keo import KEO, JacobiKEO
 import jax, jax.numpy as jnp
 from pyhami.molecules.hcn.pes import VanMourik 
@@ -15,8 +14,8 @@ from scipy import optimize
 if __name__ == "__main__":
     
     masses = molecular_masses([Atom.H, Atom.C, Atom.N])
-    keo    = JacobiKEO(JacobiXYZ(masses))
-    pes = VanMourik(JacobiXYZ(masses))
+    keo    = JacobiKEO(xyz.Jacobi(masses))
+    pes = VanMourik(xyz.Jacobi(masses))
  
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
 

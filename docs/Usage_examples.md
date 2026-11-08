@@ -13,7 +13,7 @@ pyhami/
 ├── core/            # coords, keo, pes, dms, iresnet — molecule-independent
 └── molecules/
     └── h2s/
-        ├── coords/  # re-exports ValenceXY2; linear & iResNet transformations
+        ├── coords/  # re-exports xy2.Valence; linear & iResNet transformations
         ├── pes/     # Azzam (JAX) + AzzamFortran (Enzyme/FFI)
         └── dms/     # Azzam dipole surface
 ```
@@ -32,13 +32,13 @@ import jax, jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.pes import Azzam
 from pyhami.molecules.h2s.dms import Azzam as AzzamDipole  # PES and DMS share the first author
 from pyhami.core.keo import KEO
 
 masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-coords = ValenceXY2(masses)
+coords = xy2.Valence(masses)
 
 keo = KEO(coords)
 pes = Azzam(coords)
@@ -94,11 +94,11 @@ work natively in the optimised flow coordinates q̃ — no manual Jacobians
 required:
 
 ```python
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.coords import H2SIResNetTransformation
 from pyhami.core.coords import TransformedCoordinateSystem
 
-base_coords   = ValenceXY2(masses)
+base_coords   = xy2.Valence(masses)
 transf        = H2SIResNetTransformation()        # pulled from Hugging Face
 transf_coords = TransformedCoordinateSystem(base_coords, transf)
 
@@ -126,7 +126,7 @@ a different isotopologue by changing the masses of the base coordinate system:
 
 ```python
 masses_d2s = molecular_masses([Atom.S, Atom.D, Atom.D])
-coords_d2s = TransformedCoordinateSystem(ValenceXY2(masses_d2s), transf)
+coords_d2s = TransformedCoordinateSystem(xy2.Valence(masses_d2s), transf)
 keo_d2s    = KEO(coords_d2s)           # D2S in the coordinates trained for H2S
 ```
 

@@ -71,13 +71,13 @@ in always live together.
 | Item | Convention | Examples |
 |---|---|---|
 | Molecule package | lowercase chemical formula | `h2s`, `h2co`, `ocs`, `hcn`, `nh3` |
-| PES / DMS class | surname of the surface's (first) author, CamelCase | `Tyuterev`, `AlRefaie`, `Owens` |
-| PES / DMS module file | lowercase author surname | `tyuterev.py`, `owens.py` |
-| Fortran backend variant | author surname + `Fortran` | `TyuterevFortran`, `HarrisFortran` |
-| Fortran PES source | lowercase author surname + `.f90`/`.f` | `tyuterev.f90`, `harris.f` |
-| Fortran wrapper module | author surname + `_ffi.py` | `tyuterev_ffi.py`, `harris_ffi.py` |
-| Compiled libraries | `libpes[_ffi]_<mol>_<surface>` | `libpes_ffi_h2s_tyuterev` |
-| Coordinate system class | `<Family><Topology>[<Variant>]`, see [below](#naming-coordinate-systems) | `ValenceXY2`, `JacobiXYZ`, `ValenceZXY3SymTau` |
+| PES / DMS class | surname of the first author of the paper the surface is cited from, CamelCase (multi-word surnames joined: `VanMourik`) | `Azzam`, `AlRefaie`, `VanMourik` |
+| PES / DMS module file | lowercase first-author surname, words joined by `_` | `azzam.py`, `van_mourik.py` |
+| Fortran backend variant | author surname + `Fortran` | `AzzamFortran`, `VanMourikFortran` |
+| Fortran PES source | lowercase author surname + `.f90`/`.f` | `azzam.f90`, `van_mourik.f` |
+| Fortran wrapper module | author surname + `_ffi.py` | `azzam_ffi.py`, `van_mourik_ffi.py` |
+| Compiled libraries | `libpes[_ffi]_<mol>_<surface>` | `libpes_ffi_h2s_azzam` |
+| Coordinate system | module `<topology>`, class `<Family>[<Variant>]`, see [below](#naming-coordinate-systems) | `xy2.Valence`, `xyz.Jacobi`, `zxy3.ValenceSymTau` |
 | Coordinate transformation class | `<Molecule><Method>Transformation` | `H2SLinearTransformation`, `H2SIResNetTransformation` |
 
 Notes:
@@ -94,20 +94,37 @@ Notes:
 ### Naming coordinate systems
 
 A coordinate system's name should tell the user what the coordinates are
-without opening the source. Names are built as `<Family><Topology>[<Variant>]`:
+without opening the source. The ready-made systems in `pyhami.coords` are
+grouped by topology, so a name has two parts, `<topology>.<Family>[<Variant>]`
+(e.g. `xy2.Valence`):
 
-- **Family** is the kind of coordinates. Use one of `Valence` (bond lengths,
-  bond angles, dihedrals), `Jacobi`, `Radau`, `Cartesian`, `ZMatrix`, or the
-  name of an established scheme such as `Morbid`. Add a new family only if
-  none of these fits.
-- **Topology** is the molecule type in spectroscopic notation. X is the central
-  atom (or the central pair), Y are equivalent ligands and Z is a distinct
-  ligand, with counts as subscripts: `XY2` (H₂O), `XYZ` (OCS, HCN), `XY3`
-  (NH₃), `ZXY2` (H₂CO), `X2Y2` (H₂O₂), `ZXY3` (CH₃F). Families that do not
-  depend on the topology (`Cartesian`, `ZMatrix`) omit it.
-- **Variant** is added only when the same family and topology admit more than
-  one definition, e.g. `SymTau` for symmetrized dihedrals in
-  `ValenceZXY3SymTau`. Use a short CamelCase tag that names what differs.
+- **Module = topology**: the number of atoms and which of them are
+  equivalent, in lowercase spectroscopic notation. X is the central atom (or
+  the central pair), Y are equivalent atoms and Z is a distinct atom, with
+  counts as suffixes: `xy2` (H₂O), `xyz` (OCS, HCN), `xy3` (NH₃), `zxy2`
+  (H₂CO), `x2y2` (H₂O₂), `zxy3` (CH₃F). Systems that do not depend on the
+  topology (`Cartesian`, `ZMatrix`) live in `generic`. Each topology module
+  defines an abstract base (`xy2.XY2`, …) that fixes `natoms`; every class in
+  the module subclasses it.
+- **Class = family** of coordinates. Use one of `Valence` (bond lengths, bond
+  angles, dihedrals), `Jacobi`, `Radau`, `Cartesian`, `ZMatrix`. Avoid
+  families named after a program or Hamiltonian (e.g. MORBID); add a new
+  family only if none of these fits.
+- **Variant** is appended to the family only when the same family and
+  topology admit more than one definition, e.g. `SymTau` for symmetrized
+  dihedrals in `zxy3.ValenceSymTau`. Use a short CamelCase tag that names
+  what differs.
+
+The topology does not fix which atom a letter stands for beyond the
+equivalences: each class sets its own `atom_order`, which may differ between
+families of the same topology (`xyz.Valence` takes OCS as [C, O, S] with X
+central; `xyz.Jacobi` takes HCN as [H, C, N] with X outside the YZ diatomic).
+Always state the mass order in the class docstring.
+
+Import the topology module and call the class through it
+(`from pyhami.coords import xy2`, then `xy2.Valence(masses)`). Do not name a
+local variable after a topology module: in particular use `cart`, not `xyz`,
+for Cartesian geometries.
 
 The name never contains the molecule (`H2S…`) or the body-fixed frame.
 Molecule names belong to transformations (`H2SIResNetTransformation`), and the
@@ -115,22 +132,20 @@ frame is recorded in the `frame` attribute, see [§3](#3-adding-a-coordinate-sys
 Alternative frames of an existing class are obtained with the wrappers in
 `pyhami.core.frames` (`Eckart`, `PAS`), not with a new class.
 
-| Class | Example | Coordinates `q` | Masses ordered |
+| Module.Class | Example | Coordinates `q` | Masses ordered |
 |---|---|---|---|
-| `ValenceXY2` | H₂O, H₂S | r1, r2, alpha | X, Y1, Y2 |
-| `ValenceXYZ` | OCS | r1, r2, alpha | X, Y, Z |
-| `JacobiXYZ` | HCN | r, R, gamma | X, Y, Z (YZ is the diatomic) |
-| `ValenceX2Y2` | H₂O₂ | r0, r1, r2, alpha1, alpha2, tau | X1, X2, Y1, Y2 |
-| `ValenceZXY2` | H₂CO | r0, r1, r2, alpha1, alpha2, tau | X, Z, Y1, Y2 |
-| `MorbidXY3` | NH₃ | r1, r2, r3, s4, s5, tau | X, Y1, Y2, Y3 |
-| `ValenceZXY3SymTau` | CH₃F | r0–r3, alpha1–alpha3, stau1, stau2 | X, Z, Y1, Y2, Y3 |
-| `Cartesian` | HCOOH | x1, y1, z1, … | as in `q` |
-| `ZMatrix` | any | from the Z-matrix | as in the Z-matrix |
+| `xy2.Valence` | H₂O, H₂S | r1, r2, alpha | X, Y1, Y2 |
+| `xyz.Valence` | OCS | r1, r2, alpha | X, Y, Z |
+| `xyz.Jacobi` | HCN | r, R, gamma | X, Y, Z (YZ is the diatomic) |
+| `x2y2.Valence` | H₂O₂ | r0, r1, r2, alpha1, alpha2, tau | X1, X2, Y1, Y2 |
+| `zxy2.Valence` | H₂CO | r0, r1, r2, alpha1, alpha2, tau | X, Z, Y1, Y2 |
+| `xy3.ValenceUmbrella` | NH₃ | r1, r2, r3, s4, s5, tau | X, Y1, Y2, Y3 |
+| `zxy3.ValenceSymTau` | CH₃F | r0–r3, alpha1–alpha3, stau1, stau2 | X, Z, Y1, Y2, Y3 |
+| `generic.Cartesian` | HCOOH | x1, y1, z1, … | as in `q` |
+| `generic.ZMatrix` | any | from the Z-matrix | as in the Z-matrix |
 
-When renaming a public class, keep the old name as a deprecated alias for one
-release with `pyhami.core._deprecation.deprecated_aliases`, as is done for the
-previous coordinate-system names (`XYZCoords`, `JacobiCoords`, `XYZTCoords`,
-`X2YZCoords`, `X3YCoords`, `RAlphaSymTau`, `ZMatrixCoords`).
+Until the first public release, rename public classes outright: update every
+use in the repository and do not keep the old name as an alias.
 
 ---
 
@@ -157,10 +172,10 @@ Subclass `pyhami.core.pes.PES`, set `_coord_system_type`, implement `__call__`:
 
 ```python
 from pyhami.core.pes import PES
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 
 class MyPES(PES):
-    _coord_system_type = ValenceXY2   # exported by this molecule's coords/
+    _coord_system_type = xy2.Valence   # exported by this molecule's coords/
 
     def __call__(self, q):
         """Scalar energy in cm⁻¹ given internal coords q (Å, rad)."""
@@ -204,8 +219,8 @@ end subroutine poten
 ```
 
 A thin shim that unpacks `x`, converts units/coordinates, and calls your
-numeric kernel is the norm — see `h2s/pes/tyuterev.f90` (identity),
-`hcn/pes/harris.f` (Å→Bohr, cos(γ), Hartree→cm⁻¹ done in the shim), and
+numeric kernel is the norm — see `h2s/pes/azzam.f90` (identity),
+`hcn/pes/van_mourik.f` (Å→Bohr, cos(γ), Hartree→cm⁻¹ done in the shim), and
 `nh3/pes/polyansky.f90` (array repack into the kernel). Enzyme
 differentiates through the shim, so gradients come back in cm⁻¹ per Å/rad
 automatically. The generic bridge derives `dof` from the input array, so any
@@ -241,8 +256,8 @@ pes/<surface>.f90  ↔  pes/<surface>_ffi.py  ↔  class <Surface>Fortran
                    ↔  libpes_<mol>_<surface> / libpes_ffi_<mol>_<surface>
 ```
 
-e.g. `tyuterev.f90` ↔ `tyuterev_ffi.py` ↔ `TyuterevFortran` ↔
-`libpes_ffi_h2s_tyuterev`. The extension selects the Fortran form: `.f90` for
+e.g. `azzam.f90` ↔ `azzam_ffi.py` ↔ `AzzamFortran` ↔
+`libpes_ffi_h2s_azzam`. The extension selects the Fortran form: `.f90` for
 free-form, `.f` for fixed-form (F77) — `build_all.sh` detects the form from the
 extension, so no flags are needed. (A `tests/test_fortran_lib_naming.py` check
 fails if a wrapper's library name has no matching source.)
@@ -261,14 +276,14 @@ Steps:
    import platform
    from pathlib import Path
    from pyhami.core.pes import FortranPES
-   from pyhami.coords import ValenceXY2
+   from pyhami.coords import xy2
 
    _DOF = 3
    _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
    _LIBPATH = Path(__file__).parents[3] / "build" / f"libpes_ffi_<mol>_<surface>.{_LIBEXT}"
 
    class MyPESFortran(FortranPES):
-       _coord_system_type = ValenceXY2
+       _coord_system_type = xy2.Valence
 
        def __init__(self, coord_system):
            super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)
@@ -307,10 +322,10 @@ Decide where it belongs using the same checklist as for a PES:
 
 ```python
 from pyhami.core.dms import DipoleSurface
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 
 class MyDMS(DipoleSurface):
-    _coord_system_type = ValenceXY2
+    _coord_system_type = xy2.Valence
     n_components = 3                      # override only if not 3
 
     def __call__(self, q):
@@ -350,18 +365,19 @@ build on via JAX autodiff.
 
 First check `pyhami.coords`: if a class with your coordinates and topology
 already exists, reuse it and only export it from your molecule's
-`coords/__init__.py` (below). Otherwise add a class to the matching family
-module in `src/pyhami/coords/` (or a new module for a new family), name it as
-described in [Naming coordinate systems](#naming-coordinate-systems), and add it
-to `pyhami/coords/__init__.py`.
+`coords/__init__.py` (below). Otherwise add a class to the topology module in
+`src/pyhami/coords/` (for a new topology, a new module with its abstract base
+and an entry in `pyhami/coords/__init__.py`), named as described in
+[Naming coordinate systems](#naming-coordinate-systems).
 
-Subclass `pyhami.core.coords.CoordinateSystem`:
+Subclass the topology base of the module, which subclasses
+`pyhami.core.coords.CoordinateSystem`:
 
 ```python
-from pyhami.core.coords import CoordinateSystem
+# src/pyhami/coords/xy2.py
 import jax.numpy as jnp
 
-class ValenceXY2(CoordinateSystem):
+class Valence(XY2):                               # XY2 fixes natoms = 3
     units = ("angstrom", "angstrom", "radian")   # one label per DOF
     coordinate_names = ("r1", "r2", "alpha")      # one name per DOF
     atom_order = ("X", "Y1", "Y2")                # expected order of the masses
@@ -393,8 +409,8 @@ Export it from the molecule package:
 
 ```python
 # src/pyhami/molecules/<molecule>/coords/__init__.py
-from pyhami.coords import ValenceXY2
-__all__ = ["ValenceXY2"]
+from pyhami.coords.xy2 import Valence
+__all__ = ["Valence"]
 ```
 
 CI checks that every coordinate system exported by `coords/` actually implements
@@ -558,8 +574,8 @@ numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
   interface.
 - **Co-location rule (CI-enforced)**: a surface's `_coord_system_type` must be a
   coordinate system exported by the *same* molecule's `coords/` package.
-- **Naming**: lowercase molecule directories; surfaces named after the author
-  (`tyuterev`, `harris`, `polyansky`); the Fortran backend class adds a
+- **Naming**: lowercase molecule directories; surfaces named after the first author of
+  the cited paper (`azzam`, `van_mourik`, `polyansky`); the Fortran backend class adds a
   `Fortran` suffix.
 - **Keep `__call__` pure JAX** (no value-dependent Python control flow, no NumPy)
   so `jit`/`grad`/`vmap` work through it.

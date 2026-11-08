@@ -1,7 +1,7 @@
 Internal coordinate definitions for CH3F-type molecule
 ---
 
-- `pyhami.coords.ValenceZXY3SymTau` ([source](../../../coords/valence.py)) implements valence coordinates for CH$_3$F-type (ZXY$_3$) molecules, with masses ordered [C, F, H$_1$, H$_2$, H$_3$], defined as follows
+- `pyhami.coords.zxy3.ValenceSymTau` ([source](../../../coords/zxy3.py)) implements valence coordinates for CH$_3$F-type (ZXY$_3$) molecules, with masses ordered [C, F, H$_1$, H$_2$, H$_3$], defined as follows
     1. $r_0$,
     2. $r_1$,
     3. $r_2$,

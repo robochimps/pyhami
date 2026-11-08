@@ -16,7 +16,8 @@ import numpy as np
 from numpy.polynomial.hermite import hermgauss
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import ValenceXY2, H2SLinearTransformation
+from pyhami.coords import xy2
+from pyhami.molecules.h2s.coords import H2SLinearTransformation
 from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem
@@ -24,7 +25,7 @@ from pyhami.core.coords import TransformedCoordinateSystem
 jax.config.update("jax_enable_x64", True)
 
 masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-base_coords = ValenceXY2(masses)
+base_coords = xy2.Valence(masses)
 
 
 def test_linear_transform_roundtrip():
@@ -63,26 +64,26 @@ def test_pes_construction_accepts_transformed():
 
 def test_pes_construction_rejects_wrong_base():
     """Azzam rejects a TransformedCoordinateSystem wrapping a wrong base type."""
-    from pyhami.coords import JacobiXYZ
+    from pyhami.coords import xyz
     from pyhami.masses import molecular_masses, Atom
     transf     = H2SLinearTransformation()
-    wrong_base = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    wrong_base = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
     try:
         Azzam(TransformedCoordinateSystem(wrong_base, transf))
         raise AssertionError("Expected TypeError was not raised")
     except TypeError:
         pass
-    print("  ✓ Azzam rejects TransformedCoordinateSystem(JacobiXYZ, ...)")
+    print("  ✓ Azzam rejects TransformedCoordinateSystem(xyz.Jacobi, ...)")
 
 
 def test_pes_construction_unchanged_for_base():
-    """Azzam(ValenceXY2) still works and _transf is None."""
+    """Azzam(xy2.Valence) still works and _transf is None."""
     pes = Azzam(base_coords)
     assert pes._transf is None, "_transf should be None for physical coords"
     q_phys = jnp.array([1.3358387, 1.3358387, 1.61042427])
     energy = pes(q_phys)
     assert jnp.isfinite(energy), "Energy is not finite"
-    print(f"  ✓ Azzam(ValenceXY2) unchanged, V(eq) = {float(energy):.6f} cm⁻¹")
+    print(f"  ✓ Azzam(xy2.Valence) unchanged, V(eq) = {float(energy):.6f} cm⁻¹")
 
 
 def test_pes_consistency():

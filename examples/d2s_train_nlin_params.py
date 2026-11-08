@@ -4,7 +4,7 @@ vibrational energies, using the Podolsky form of the KEO.
 
 """
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 
 from pyhami.molecules.h2s.pes import Azzam, AzzamFortran
@@ -186,7 +186,7 @@ if __name__ == "__main__":
     CHUNK = 512   # grid points per chunk of the flow evaluation
 
     masses = molecular_masses([Atom.S, Atom.D, Atom.D])
-    base_coords = ValenceXY2(masses)
+    base_coords = xy2.Valence(masses)
 
     transf = H2SIResNetTransformation(trainable=True)
 

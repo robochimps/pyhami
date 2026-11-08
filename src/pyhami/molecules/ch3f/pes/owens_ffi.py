@@ -1,7 +1,7 @@
 import platform
 from pathlib import Path
 from pyhami.core.pes import FortranPES
-from pyhami.coords import ValenceZXY3SymTau
+from pyhami.coords import zxy3
 
 _DOF = 9
 _LIBEXT = "dylib" if platform.system() == "Darwin" else "so"
@@ -21,7 +21,7 @@ class OwensFortran(FortranPES):
     Input: local — (9,) valence (r/alpha/sym-tau) coordinates [Å, rad].
     Output: energy [cm⁻¹].
     """
-    _coord_system_type = ValenceZXY3SymTau
+    _coord_system_type = zxy3.ValenceSymTau
 
     def __init__(self, coord_system):
         super().__init__(coord_system, lib_path=_LIBPATH, dof=_DOF)

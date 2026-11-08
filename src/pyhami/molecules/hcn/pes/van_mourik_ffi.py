@@ -4,7 +4,7 @@ Provides :class:`VanMourikFortran`, which has the identical public interface
 to the pure-JAX :class:`~pyhami.molecules.hcn.pes.VanMourik` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
-    coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    coords = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes = VanMourikFortran(coords)
     energy   = pes(q)                          # q: (3,) [Å, rad] → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (3,) [cm⁻¹/Å, cm⁻¹/Å, cm⁻¹/rad]
@@ -36,7 +36,7 @@ import platform
 from pathlib import Path
 
 from pyhami.core.pes import FortranPES
-from pyhami.coords import JacobiXYZ
+from pyhami.coords import xyz
 
 # Degrees of freedom for HCN Jacobi coords: r, R, gamma
 _DOF = 3
@@ -53,7 +53,7 @@ class VanMourikFortran(FortranPES):
     Drop-in replacement for :class:`~pyhami.molecules.hcn.pes.VanMourik`.
     Accepts the same canonical Å/rad coordinates and returns cm⁻¹::
 
-        coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+        coords = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
         pes = VanMourikFortran(coords)
         energy   = pes(q)                        # q: (3,) [Å, rad] → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)              # (3,) [cm⁻¹/Å, cm⁻¹/Å, cm⁻¹/rad]
@@ -61,9 +61,9 @@ class VanMourikFortran(FortranPES):
 
     Parameters
     ----------
-    coord_system : JacobiXYZ
+    coord_system : xyz.Jacobi
         Jacobi coordinate system for the HCN molecule.  Must be a
-        :class:`~pyhami.coords.JacobiXYZ` instance.
+        :class:`~pyhami.coords.xyz.Jacobi` instance.
 
     The Fortran source (``VQZANO+.f90``) is differentiated at compile
     time by Enzyme.  The XLA FFI bridge (``ffi_bridge_hcn.cpp``) passes
@@ -77,9 +77,9 @@ class VanMourikFortran(FortranPES):
         Run ``cd pyhami && bash build_all.sh`` to build it.
     """
 
-    _coord_system_type = JacobiXYZ
+    _coord_system_type = xyz.Jacobi
 
-    def __init__(self, coord_system: JacobiXYZ) -> None:
+    def __init__(self, coord_system: xyz.Jacobi) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
                 f"libpes_ffi_hcn_van_mourik.{_LIBEXT} not found at {_LIBPATH}.\n"

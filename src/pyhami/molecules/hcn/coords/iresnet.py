@@ -10,14 +10,15 @@ Usage
 ::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.molecules.hcn.coords import JacobiXYZ, HCNIResNetTransformation
+    from pyhami.coords import xyz
+    from pyhami.molecules.hcn.coords import HCNIResNetTransformation
     from pyhami.core.coords import TransformedCoordinateSystem
     from pyhami.molecules.hcn.pes import VanMourik
     from pyhami.core.keo import KEO
 
     masses        = molecular_masses([Atom.H, Atom.C, Atom.N])
     transf        = HCNIResNetTransformation()
-    transf_coords = TransformedCoordinateSystem(JacobiXYZ(masses), transf)
+    transf_coords = TransformedCoordinateSystem(xyz.Jacobi(masses), transf)
     keo = KEO(transf_coords)
     pes = VanMourik(transf_coords)
 

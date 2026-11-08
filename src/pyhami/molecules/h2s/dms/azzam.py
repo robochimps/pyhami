@@ -10,7 +10,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.dms import DipoleSurface
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 
 jax.config.update("jax_enable_x64", True)
 
@@ -583,7 +583,7 @@ class Azzam(DipoleSurface):
     Parameters
     ----------
     coord_system : CoordinateSystem
-        H₂S :class:`~pyhami.coords.ValenceXY2` (or a
+        H₂S :class:`~pyhami.coords.xy2.Valence` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
         one).  Used for type validation and transparent
         transformed-coordinate support.
@@ -600,9 +600,9 @@ class Azzam(DipoleSurface):
     >>> import jax
     >>> import jax.numpy as jnp
     >>> from pyhami.masses import molecular_masses, Atom
-    >>> from pyhami.coords import ValenceXY2
+    >>> from pyhami.coords import xy2
     >>> from pyhami.molecules.h2s.dms import ALYT2013
-    >>> coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    >>> coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
     >>> dms = ALYT2013(coords)
     >>> q = jnp.array([1.336, 1.336, jnp.deg2rad(92.3)])
     >>> dms(q)                          # dipole vector, shape (3,)
@@ -610,7 +610,7 @@ class Azzam(DipoleSurface):
     >>> jax.vmap(dms)(q[None].repeat(4, axis=0))  # batch evaluation
     """
 
-    _coord_system_type = ValenceXY2
+    _coord_system_type = xy2.Valence
 
     def __init__(self, coord_system) -> None:
         super().__init__(coord_system)

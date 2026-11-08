@@ -5,17 +5,17 @@ to the pure-JAX :class:`~pyhami.molecules.nh3.pes.Polyansky` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.coords import ValenceXY3Umbrella
+    from pyhami.coords import xy3
     from pyhami.molecules.nh3.pes import PolyanskyFortran
 
     masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-    coords = ValenceXY3Umbrella(masses)
+    coords = xy3.ValenceUmbrella(masses)
     pes    = PolyanskyFortran(coords)
     energy   = pes(q)                          # q: (6,) MORBID → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (6,)
     batch_e  = jax.jit(jax.vmap(pes))(q_batch) # (N, 6) → (N,)
 
-Public coordinate convention (ValenceXY3Umbrella — same as :class:`Polyansky`)::
+Public coordinate convention (xy3.ValenceUmbrella — same as :class:`Polyansky`)::
 
     q[0] = r1    — N-H1 bond length           [Å]
     q[1] = r2    — N-H2 bond length           [Å]
@@ -55,7 +55,7 @@ import jax
 import jax.numpy as jnp
 
 from pyhami.core.pes import FortranPES
-from pyhami.coords import ValenceXY3Umbrella
+from pyhami.coords import xy3
 
 # Degrees of freedom for NH3 umbrella valence coords: r1, r2, r3, s4, s5, tau
 _DOF = 6
@@ -78,7 +78,7 @@ class PolyanskyFortran(FortranPES):
     returns energy in cm^-1::
 
         masses = molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])
-        coords = ValenceXY3Umbrella(masses)
+        coords = xy3.ValenceUmbrella(masses)
         pes    = PolyanskyFortran(coords)
         energy   = pes(q)                        # q: (6,) -> scalar [cm^-1]
         gradient = jax.grad(pes)(q)              # (6,) [cm^-1/A, cm^-1/rad, ...]
@@ -86,9 +86,9 @@ class PolyanskyFortran(FortranPES):
 
     Parameters
     ----------
-    coord_system : ValenceXY3Umbrella
+    coord_system : xy3.ValenceUmbrella
         MORBID coordinate system for the NH3 molecule.  Must be an
-        :class:`~pyhami.coords.ValenceXY3Umbrella` instance.
+        :class:`~pyhami.coords.xy3.ValenceUmbrella` instance.
 
     The Fortran source (``polyansky.f90``) is differentiated at compile time
     by Enzyme.  The XLA FFI bridge (``ffi_bridge_nh3.cpp``) passes
@@ -102,9 +102,9 @@ class PolyanskyFortran(FortranPES):
         Run ``cd pyhami && bash build_all.sh nh3`` to build it.
     """
 
-    _coord_system_type = ValenceXY3Umbrella
+    _coord_system_type = xy3.ValenceUmbrella
 
-    def __init__(self, coord_system: ValenceXY3Umbrella) -> None:
+    def __init__(self, coord_system: xy3.ValenceUmbrella) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
                 f"libpes_ffi_nh3_polyansky.{_LIBEXT} not found at {_LIBPATH}.\n"

@@ -10,7 +10,7 @@ Run from the repo root:
 
 Both implementations share the identical calling convention:
 
-    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
     pes = Azzam(coords)           # or AzzamFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(coords)   # (N, 3) → (N,)
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(coords)
@@ -43,7 +43,7 @@ except ImportError:
 
 try:
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.coords import ValenceXY2
+    from pyhami.coords import xy2
     from pyhami.molecules.h2s.pes import Azzam, AzzamFortran
 except ModuleNotFoundError:
     sys.exit(
@@ -51,7 +51,7 @@ except ModuleNotFoundError:
         "    PYTHONPATH=. python tests/benchmark.py"
     )
 
-_coords      = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+_coords      = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
 _pes_jax     = Azzam(_coords)
 _pes_fortran = AzzamFortran(_coords)
 
