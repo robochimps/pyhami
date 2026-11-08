@@ -4,7 +4,7 @@ Provides :class:`AzzamFortran`, which has the identical public interface
 to the pure-JAX :class:`~pyhami.molecules.h2s.pes.Azzam` class but
 dispatches through Enzyme-differentiated Fortran via the XLA FFI::
 
-    coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
     pes = AzzamFortran(coords)
     energy   = pes(q)                          # q: (3,) [Å, rad] → scalar [cm⁻¹]
     gradient = jax.grad(pes)(q)                # (3,)
@@ -26,7 +26,7 @@ import platform
 from pathlib import Path
 
 from pyhami.core.pes import FortranPES
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 
 # Degrees of freedom for H₂S: r1, r2, alpha
 _DOF = 3
@@ -42,7 +42,7 @@ class AzzamFortran(FortranPES):
     Drop-in replacement for :class:`~pyhami.molecules.h2s.pes.Azzam`.
     Accepts the canonical Å/rad coordinates and returns cm⁻¹::
 
-        coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+        coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
         pes = AzzamFortran(coords)
         energy   = pes(q)                        # q: (3,) [Å, rad] → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)              # (3,)
@@ -50,9 +50,9 @@ class AzzamFortran(FortranPES):
 
     Parameters
     ----------
-    coord_system : ValenceXY2
+    coord_system : xy2.Valence
         XYZ coordinate system for the H₂S molecule.  Must be an
-        :class:`~pyhami.coords.ValenceXY2` instance.
+        :class:`~pyhami.coords.xy2.Valence` instance.
 
     The Fortran source (``azzam.f90``) is differentiated at compile
     time by Enzyme.  The XLA FFI bridge (``ffi_bridge.cpp``) passes
@@ -66,9 +66,9 @@ class AzzamFortran(FortranPES):
         Run ``cd pyhami && bash build_all.sh`` to build it.
     """
 
-    _coord_system_type = ValenceXY2
+    _coord_system_type = xy2.Valence
 
-    def __init__(self, coord_system: ValenceXY2) -> None:
+    def __init__(self, coord_system: xy2.Valence) -> None:
         if not _LIBPATH.exists():
             raise ImportError(
                 f"libpes_ffi_h2s_azzam.{_LIBEXT} not found at {_LIBPATH}.\n"

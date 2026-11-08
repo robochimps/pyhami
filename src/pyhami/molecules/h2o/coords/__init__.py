@@ -2,8 +2,8 @@
 
 Base geometry
 -------------
-:class:`~pyhami.coords.ValenceXY2` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [O, H, H].
+:class:`~pyhami.coords.xy2.Valence` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [O, H, H].
 """
-from pyhami.coords import ValenceXY2
+from pyhami.coords.xy2 import Valence
 
-__all__ = ["ValenceXY2"]
+__all__ = ["Valence"]

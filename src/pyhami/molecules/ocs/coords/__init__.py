@@ -2,8 +2,8 @@
 
 Base geometry
 -------------
-:class:`~pyhami.coords.ValenceXYZ` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [C, O, S].  OCS is linear at equilibrium (alpha = π).
+:class:`~pyhami.coords.xyz.Valence` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [C, O, S].  OCS is linear at equilibrium (alpha = π).
 """
-from pyhami.coords import ValenceXYZ
+from pyhami.coords.xyz import Valence
 
-__all__ = ["ValenceXYZ"]
+__all__ = ["Valence"]

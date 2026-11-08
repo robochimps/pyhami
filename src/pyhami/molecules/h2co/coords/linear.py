@@ -23,14 +23,14 @@ Usage
 ::
 
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.coords import ValenceZXY2
+    from pyhami.coords import zxy2
     from pyhami.molecules.h2co.coords.linear import H2COLinearTransformation
     from pyhami.core.coords import TransformedCoordinateSystem
     from pyhami.molecules.h2co.pes import AlRefaie
     from pyhami.core.keo import KEO
 
     masses      = molecular_masses([Atom.C, Atom.O, Atom.H, Atom.H])
-    base_coords = ValenceZXY2(masses)
+    base_coords = zxy2.Valence(masses)
     transf      = H2COLinearTransformation()
 
     # Wrap the base coordinates with the transformation, then build the

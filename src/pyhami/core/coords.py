@@ -57,6 +57,15 @@ class _Frozen:
         return f"_Frozen({type(self.value).__name__})"
 
 
+def _display_name(cls: type) -> str:
+    """Class name as users write it: ``xy2.Valence`` for the ready-made
+    systems in :mod:`pyhami.coords`, the bare class name otherwise."""
+    module = cls.__module__
+    if module.startswith("pyhami.coords."):
+        return f"{module.rsplit('.', 1)[1]}.{cls.__qualname__}"
+    return cls.__qualname__
+
+
 def _register_pytree(cls: type) -> None:
     """Register *cls* as a JAX pytree via its own ``tree_flatten``/``tree_unflatten``.
 
@@ -78,7 +87,7 @@ class CoordinateSystem(ABC):
 
     Subclass this for each coordinate family and molecular topology; ready-made
     classes live in :mod:`pyhami.coords` and are named
-    ``<Family><Topology>[<Variant>]`` (e.g. ``ValenceXY2``, ``JacobiXYZ``).
+    ``<Family><Topology>[<Variant>]`` (e.g. ``xy2.Valence``, ``xyz.Jacobi``).
     Masses are stored at construction time — no global state.
 
     Subclasses implement :meth:`to_cartesian`, which only has to describe
@@ -119,7 +128,7 @@ class CoordinateSystem(ABC):
     Implement :meth:`to_cartesian` as a pure JAX function; all transforms
     (``jit``, ``grad``, ``vmap``, ``jacfwd``) will work through it::
 
-        class ValenceXY2(CoordinateSystem):
+        class xy2.Valence(CoordinateSystem):
             units = ("angstrom", "angstrom", "radian")
             coordinate_names = ("r1", "r2", "alpha")
             atom_order = ("X", "Y1", "Y2")
@@ -144,8 +153,17 @@ class CoordinateSystem(ABC):
     #: Body-fixed frame of the Cartesian output, e.g. ``"bisector"``.
     frame: str | None = None
 
+    #: Number of atoms fixed by the topology (set by the topology bases in
+    #: :mod:`pyhami.coords`), or ``None`` if any number is allowed.
+    natoms: int | None = None
+
     def __init__(self, masses) -> None:
         self.masses = jnp.asarray(masses, dtype=jnp.float64)
+        if self.natoms is not None and self.masses.shape != (self.natoms,):
+            raise ValueError(
+                f"{_display_name(type(self))} takes {self.natoms} masses, "
+                f"got an array of shape {self.masses.shape}"
+            )
 
     def __repr__(self) -> str:
         parts = []
@@ -164,7 +182,7 @@ class CoordinateSystem(ABC):
             parts.append(f"atoms=({', '.join(self.atom_order)})")
         if self.frame is not None:
             parts.append(f"frame={self.frame}")
-        return f"{type(self).__name__}({', '.join(parts)})"
+        return f"{_display_name(type(self))}({', '.join(parts)})"
 
     @abstractmethod
     def to_cartesian(self, q: jax.Array) -> jax.Array:
@@ -215,7 +233,7 @@ class CoordinateSystem(ABC):
         jax.Array, shape (n_dof,)
         """
         raise NotImplementedError(
-            f"{type(self).__name__} does not implement inverse()."
+            f"{_display_name(type(self))} does not implement inverse()."
         )
 
 
@@ -561,7 +579,7 @@ class CoordinateChange(CoordinateTransformation):
     coordinates while working in another, e.g. a Z-matrix with a different
     connectivity::
 
-        old    = ValenceXY2(masses)                        # coordinates of the PES
+        old    = xy2.Valence(masses)                        # coordinates of the PES
         new    = ZMatrix(masses, zmat)                     # coordinates you want
         coords = TransformedCoordinateSystem(old, CoordinateChange(old, new))
         keo    = KEO(coords)                              # KEO in the new coordinates
@@ -596,4 +614,4 @@ class CoordinateChange(CoordinateTransformation):
         return self.old.inverse(self.new(q_new))
 
     def __repr__(self) -> str:
-        return f"CoordinateChange({type(self.old).__name__} → {type(self.new).__name__})"
+        return f"CoordinateChange({_display_name(type(self.old))} → {_display_name(type(self.new))})"

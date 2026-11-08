@@ -2,7 +2,7 @@
 
 Base geometry
 -------------
-:class:`~pyhami.coords.ValenceXY2` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [S, H, H].
+:class:`~pyhami.coords.xy2.Valence` — valence coordinates q = (r1, r2, alpha), bisector frame; masses ordered [S, H, H].
 
 Named transformations
 ---------------------
@@ -16,9 +16,9 @@ Named transformations
   weights are downloaded from the pinned HuggingFace repository on first use
   and served from the local cache thereafter.
 """
-from pyhami.coords import ValenceXY2
+from pyhami.coords.xy2 import Valence
 from .linear_opt import H2SLinearOptTransformation
 from .iresnet import H2SIResNetTransformation
 from .linear import H2SLinearTransformation
 
-__all__ = ["ValenceXY2", "H2SLinearTransformation", "H2SIResNetTransformation", "H2SLinearOptTransformation"]
+__all__ = ["Valence", "H2SLinearTransformation", "H2SIResNetTransformation", "H2SLinearOptTransformation"]

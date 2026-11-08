@@ -21,7 +21,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from pyhami.core.pes import PES
-from pyhami.coords import ValenceX2Y2
+from pyhami.coords import x2y2
 
 jax.config.update("jax_enable_x64", True)
 
@@ -237,11 +237,11 @@ class Polyansky(PES):
     Scalar interface consistent with the framework::
 
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.coords import ValenceX2Y2
+        from pyhami.coords import x2y2
         from pyhami.molecules.h2o2.pes import Polyansky
 
         masses = molecular_masses([Atom.O, Atom.O, Atom.H, Atom.H])
-        coords = ValenceX2Y2(masses)
+        coords = x2y2.Valence(masses)
         pes    = Polyansky(coords)
         energy   = pes(q)                          # q: (6,) → scalar [cm⁻¹]
         gradient = jax.grad(pes)(q)                # (6,)
@@ -249,13 +249,13 @@ class Polyansky(PES):
 
     Parameters
     ----------
-    coord_system : ValenceX2Y2
+    coord_system : x2y2.Valence
         XYZT coordinate system for H₂O₂.  Internal coordinates are
         (rOO, rOH1, rOH2, aHOO1, aHOO2, tau) — bond lengths in Ångström,
         angles and torsional angle in radians.
     """
 
-    _coord_system_type = ValenceX2Y2
+    _coord_system_type = x2y2.Valence
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return potv(q)

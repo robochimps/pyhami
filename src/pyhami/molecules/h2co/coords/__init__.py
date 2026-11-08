@@ -2,10 +2,10 @@
 
 Base geometry
 -------------
-:class:`~pyhami.coords.ValenceZXY2` — valence coordinates q = (r0, r1, r2, alpha1, alpha2, tau); masses ordered [C, O, H, H].
+:class:`~pyhami.coords.zxy2.Valence` — valence coordinates q = (r0, r1, r2, alpha1, alpha2, tau); masses ordered [C, O, H, H].
 """
-from pyhami.coords import ValenceZXY2
+from pyhami.coords.zxy2 import Valence
 from .linear import H2COLinearTransformation
 from .iresnet import H2COIResNetTransformation
 
-__all__ = ["ValenceZXY2", "H2COLinearTransformation", "H2COIResNetTransformation"]
+__all__ = ["Valence", "H2COLinearTransformation", "H2COIResNetTransformation"]

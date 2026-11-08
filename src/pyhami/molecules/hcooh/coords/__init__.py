@@ -2,8 +2,8 @@
 
 Base geometry
 -------------
-:class:`~pyhami.coords.Cartesian` — Cartesian coordinates of [C, H, O, O, H] in Å.
+:class:`~pyhami.coords.generic.Cartesian` — Cartesian coordinates of [C, H, O, O, H] in Å.
 """
-from pyhami.coords import Cartesian
+from pyhami.coords.generic import Cartesian
 
 __all__ = ["Cartesian"]
