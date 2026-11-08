@@ -81,14 +81,16 @@ def setup(molecule: str, n_batch: int, seed: int):
     from pyhami.masses import molecular_masses, Atom
 
     if molecule == "h2s":
-        from pyhami.molecules.h2s.coords import ValenceXY2, H2SIResNetTransformation
-        base = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+        from pyhami.coords import xy2
+        from pyhami.molecules.h2s.coords import H2SIResNetTransformation
+        base = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
         q0 = np.array([1.3359, 1.3359, 1.6104])
         spread = np.array([0.05, 0.05, 0.08])
         Pretrained = H2SIResNetTransformation
     elif molecule == "h2co":
-        from pyhami.molecules.h2co.coords import ValenceZXY2, H2COIResNetTransformation
-        base = ValenceZXY2(molecular_masses([Atom.C, Atom.O, Atom.H, Atom.H]))
+        from pyhami.coords import zxy2
+        from pyhami.molecules.h2co.coords import H2COIResNetTransformation
+        base = zxy2.Valence(molecular_masses([Atom.C, Atom.O, Atom.H, Atom.H]))
         # equilibrium (rCO, rCH1, rCH2, aOCH1, aOCH2, tau), as LINEAR_B in
         # h2co/coords/linear.py.  tau = pi is the planar geometry.
         q0 = np.array([1.20337419, 1.10377465, 1.10377465,

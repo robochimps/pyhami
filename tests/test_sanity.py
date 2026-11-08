@@ -47,10 +47,11 @@ class TestImports:
         assert molecular_masses([Atom.H, Atom.C, Atom.N]).shape == (3,)
 
     def test_h2s_coords(self):
-        from pyhami.molecules.h2s.coords import ValenceXY2, H2SLinearTransformation
+        from pyhami.coords import xy2
+        from pyhami.molecules.h2s.coords import H2SLinearTransformation
 
     def test_hcn_coords(self):
-        from pyhami.coords import JacobiXYZ
+        from pyhami.coords import xyz
 
     def test_h2s_pes(self):
         from pyhami.molecules.h2s.pes import Azzam
@@ -78,12 +79,12 @@ class TestImports:
 @pytest.fixture(scope="module")
 def h2s_setup():
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.coords import ValenceXY2
+    from pyhami.coords import xy2
     from pyhami.molecules.h2s.pes import Azzam
     from pyhami.core.keo import KEO
 
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    coords = ValenceXY2(masses)
+    coords = xy2.Valence(masses)
     pes    = Azzam(coords)
     keo    = KEO(coords)
     # Equilibrium geometry: r1, r2 in Å; alpha in rad
@@ -94,12 +95,12 @@ def h2s_setup():
 @pytest.fixture(scope="module")
 def hcn_setup():
     from pyhami.masses import molecular_masses, Atom
-    from pyhami.coords import JacobiXYZ
+    from pyhami.coords import xyz
     from pyhami.molecules.hcn.pes import VanMourik
     from pyhami.core.keo import JacobiKEO
 
     masses = molecular_masses([Atom.H, Atom.C, Atom.N])
-    coords = JacobiXYZ(masses)
+    coords = xyz.Jacobi(masses)
     pes    = VanMourik(coords)
     keo    = JacobiKEO(coords)
     # Equilibrium geometry: r_CN, R in Å; gamma in rad
@@ -279,12 +280,13 @@ class TestTransformedPES:
     def test_construction_accepted(self):
         """Azzam accepts a TransformedCoordinateSystem without error."""
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.molecules.h2s.coords import ValenceXY2, H2SLinearTransformation
+        from pyhami.coords import xy2
+        from pyhami.molecules.h2s.coords import H2SLinearTransformation
         from pyhami.molecules.h2s.pes import Azzam
         from pyhami.core.coords import TransformedCoordinateSystem
 
         masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-        base   = ValenceXY2(masses)
+        base   = xy2.Valence(masses)
         transf = H2SLinearTransformation()
         tcoords = TransformedCoordinateSystem(base, transf)
         pes = Azzam(tcoords)   # must not raise
@@ -294,10 +296,10 @@ class TestTransformedPES:
         from pyhami.masses import molecular_masses, Atom
         from pyhami.molecules.h2s.coords import H2SLinearTransformation
         from pyhami.molecules.h2s.pes import Azzam
-        from pyhami.coords import JacobiXYZ
+        from pyhami.coords import xyz
         from pyhami.core.coords import TransformedCoordinateSystem
 
-        wrong_base = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+        wrong_base = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
         transf     = H2SLinearTransformation()
         with pytest.raises(TypeError):
             Azzam(TransformedCoordinateSystem(wrong_base, transf))
@@ -305,12 +307,13 @@ class TestTransformedPES:
     def test_energy_consistency(self):
         """pes_transf(q̃) == pes_phys(transf.inverse(q̃)) to machine precision."""
         from pyhami.masses import molecular_masses, Atom
-        from pyhami.molecules.h2s.coords import ValenceXY2, H2SLinearTransformation
+        from pyhami.coords import xy2
+        from pyhami.molecules.h2s.coords import H2SLinearTransformation
         from pyhami.molecules.h2s.pes import Azzam
         from pyhami.core.coords import TransformedCoordinateSystem
 
         masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
-        base        = ValenceXY2(masses)
+        base        = xy2.Valence(masses)
         transf      = H2SLinearTransformation()
         tcoords     = TransformedCoordinateSystem(base, transf)
         pes_phys    = Azzam(base)

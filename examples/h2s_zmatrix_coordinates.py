@@ -33,11 +33,11 @@ from scipy import optimize
 jax.config.update("jax_enable_x64", True)
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, CoordinateChange
-from pyhami.coords import ZMatrix
+from pyhami.coords.generic import ZMatrix
 
 
 def harmonic_frequencies(keo: KEO, pes, q_eq: jax.Array) -> np.ndarray:
@@ -51,7 +51,7 @@ def harmonic_frequencies(keo: KEO, pes, q_eq: jax.Array) -> np.ndarray:
 if __name__ == "__main__":
     # ── Valence coordinates: the coordinates of the PES ───────────────────────
     masses  = molecular_masses([Atom.S, Atom.H, Atom.H])
-    valence = ValenceXY2(masses)
+    valence = xy2.Valence(masses)
     pes_val = Azzam(valence)
     keo_val = KEO(valence)
 

@@ -2,7 +2,7 @@
 
 Both backends share the identical calling convention::
 
-    coords = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    coords = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes = VanMourik(coords)             # or VanMourikFortran(coords)
     batch_e = jax.jit(jax.vmap(pes))(r)            # (N, 3) → (N,)  [cm⁻¹]
     batch_g = jax.jit(jax.vmap(jax.grad(pes)))(r)  # (N, 3) → (N, 3)
@@ -48,7 +48,7 @@ from numpy.polynomial.hermite import hermgauss
 from numpy.polynomial.legendre import leggauss
 
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import JacobiXYZ
+from pyhami.coords import xyz
 from pyhami.molecules.hcn.pes import VanMourik, VanMourikFortran
 
 jax.config.update("jax_enable_x64", True)
@@ -57,7 +57,7 @@ jax.config.update("jax_enable_x64", True)
 if __name__ == "__main__":
 
     # Coordinate system and PES instances
-    coords      = JacobiXYZ(molecular_masses([Atom.H, Atom.C, Atom.N]))
+    coords      = xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N]))
     pes_jax     = VanMourik(coords)
     pes_fortran = VanMourikFortran(coords)
 

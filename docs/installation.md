@@ -94,9 +94,9 @@ ship several independent surfaces. The compiled libraries are written to
 ```python
 import jax, jax.numpy as jnp
 from pyhami.masses import molecular_masses, Atom
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.pes import Azzam
 
-coords = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
 print(Azzam(coords)(jnp.array([1.34, 1.34, 1.63])))   # about 11.69 cm⁻¹
 ```

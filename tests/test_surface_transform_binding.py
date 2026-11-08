@@ -26,7 +26,7 @@ jax.config.update("jax_enable_x64", True)
 from pyhami.core.coords import TransformedCoordinateSystem
 from pyhami.core.pes import PES
 from pyhami.masses import Atom, molecular_masses
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.coords.linear_opt import H2SLinearOptTransformation
 from pyhami.molecules.h2s.pes import Azzam
 
@@ -34,7 +34,7 @@ Q_TILDE = jnp.array([0.13, -0.21, 0.37])
 
 
 def _systems():
-    base = ValenceXY2(molecular_masses([Atom.S, Atom.H, Atom.H]))
+    base = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
     transf = H2SLinearOptTransformation()
     return base, transf, TransformedCoordinateSystem(base, transf)
 
@@ -46,7 +46,7 @@ def _systems():
 class _EchoPES(PES):
     """Returns r1, so the output is exactly the physical coordinate it saw."""
 
-    _coord_system_type = ValenceXY2
+    _coord_system_type = xy2.Valence
 
     def __call__(self, q: jax.Array) -> jax.Array:
         return q[0]

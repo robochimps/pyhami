@@ -25,13 +25,9 @@ from pyhami.masses import molecular_masses as mm, Atom as A
 from pyhami.core.keo import KEO
 from pyhami.core.coords import TransformedCoordinateSystem, LinearTransformation
 from pyhami.core.frames import Eckart, EckartMethod, PAS, inertia_tensor
-from pyhami.coords import ValenceXY2 as H2S
-from pyhami.coords import ValenceXYZ as OCS
-from pyhami.coords import JacobiXYZ
-from pyhami.coords import ValenceX2Y2
-from pyhami.coords import ValenceZXY2
-from pyhami.coords import ValenceXY3Umbrella
-from pyhami.coords import ValenceZXY3SymTau
+from pyhami.coords.xy2 import Valence as H2S
+from pyhami.coords.xyz import Valence as OCS
+from pyhami.coords import xyz, x2y2, zxy2, xy3, zxy3
 
 jax.config.update("jax_enable_x64", True)
 
@@ -40,11 +36,11 @@ METHODS = [m.value for m in EckartMethod]
 # name: (coordinate system factory, reference geometry, is asymmetric top)
 MOLECULES = {
     "h2s":  (lambda: H2S(mm([A.S, A.H, A.H])), [1.336, 1.336, 1.61], True),
-    "h2co": (lambda: ValenceZXY2(mm([A.C, A.O, A.H, A.H])), [1.205, 1.10, 1.10, 2.12, 2.12, np.pi], True),
-    "h2o2": (lambda: ValenceX2Y2(mm([A.O, A.O, A.H, A.H])), [1.45, 0.96, 0.96, 1.75, 1.75, 1.95], True),
-    "hcn":  (lambda: JacobiXYZ(mm([A.H, A.C, A.N])), [1.155, 1.65, 0.4], True),
-    "nh3":  (lambda: ValenceXY3Umbrella(mm([A.N, A.H, A.H, A.H])), [1.012, 1.012, 1.012, 0.0, 0.0, 0.38], False),
-    "ch3f": (lambda: ValenceZXY3SymTau(mm([A.C, A.F, A.H, A.H, A.H])),
+    "h2co": (lambda: zxy2.Valence(mm([A.C, A.O, A.H, A.H])), [1.205, 1.10, 1.10, 2.12, 2.12, np.pi], True),
+    "h2o2": (lambda: x2y2.Valence(mm([A.O, A.O, A.H, A.H])), [1.45, 0.96, 0.96, 1.75, 1.75, 1.95], True),
+    "hcn":  (lambda: xyz.Jacobi(mm([A.H, A.C, A.N])), [1.155, 1.65, 0.4], True),
+    "nh3":  (lambda: xy3.ValenceUmbrella(mm([A.N, A.H, A.H, A.H])), [1.012, 1.012, 1.012, 0.0, 0.0, 0.38], False),
+    "ch3f": (lambda: zxy3.ValenceSymTau(mm([A.C, A.F, A.H, A.H, A.H])),
              [1.38, 1.09, 1.09, 1.09, 1.89, 1.89, 1.89, 0.0, 0.0], False),
 }
 ASYMMETRIC = [k for k, v in MOLECULES.items() if v[2]]
@@ -67,8 +63,8 @@ def _frames(base, q_ref, name):
     return out
 
 
-def _distances(xyz):
-    return jnp.linalg.norm(xyz[:, None, :] - xyz[None, :, :], axis=-1)
+def _distances(cart):
+    return jnp.linalg.norm(cart[:, None, :] - cart[None, :, :], axis=-1)
 
 
 # ---------------------------------------------------------------------------
@@ -80,14 +76,14 @@ def test_frames_are_proper_rotations_of_base(name):
     base, q_ref = _setup(name)
     for label, frame in _frames(base, q_ref, name).items():
         for q in _displaced(q_ref):
-            xyz0 = base(q)
-            xyz = frame(q)
-            R = frame.rotation_matrix(xyz0)
+            cart0 = base(q)
+            cart = frame(q)
+            R = frame.rotation_matrix(cart0)
             np.testing.assert_allclose(R @ R.T, np.eye(3), atol=1e-12, err_msg=label)
             np.testing.assert_allclose(jnp.linalg.det(R), 1.0, atol=1e-12, err_msg=label)
-            np.testing.assert_allclose(xyz, xyz0 @ R.T, atol=1e-12, err_msg=label)
-            np.testing.assert_allclose(frame.masses @ xyz, 0.0, atol=1e-12, err_msg=label)
-            np.testing.assert_allclose(_distances(xyz), _distances(xyz0), atol=1e-12, err_msg=label)
+            np.testing.assert_allclose(cart, cart0 @ R.T, atol=1e-12, err_msg=label)
+            np.testing.assert_allclose(frame.masses @ cart, 0.0, atol=1e-12, err_msg=label)
+            np.testing.assert_allclose(_distances(cart), _distances(cart0), atol=1e-12, err_msg=label)
 
 
 @pytest.mark.parametrize("name", list(MOLECULES))

@@ -7,7 +7,7 @@ from pyhami.core import keo
 from pyhami.masses import molecular_masses, Atom
 from pyhami.molecules.h2co.pes.AlRefaie import poten
 from pyhami.molecules.h2s import params
-from pyhami.coords import ValenceXY2
+from pyhami.coords import xy2
 from pyhami.molecules.h2s.coords.iresnet import H2SIResNetTransformation
 from pyhami.molecules.h2s.coords.linear import H2SLinearTransformation
 from pyhami.molecules.h2s.pes import Azzam
@@ -93,7 +93,7 @@ def _compute_keo_from_g(model_x, r, gvib, psi, dpsi, W):
 
 if __name__ == "__main__":
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-    base_coords = ValenceXY2(masses)
+    base_coords = xy2.Valence(masses)
     pes_base = Azzam(base_coords)
     #transf = H2SLinearTransformation()
     transf = H2SIResNetTransformation()
