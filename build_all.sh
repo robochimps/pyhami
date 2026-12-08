@@ -6,7 +6,7 @@
 #
 #   bash build_all.sh                 # build every surface of every molecule
 #   bash build_all.sh h2s             # build every surface of one molecule
-#   bash build_all.sh h2s:tyuterev    # build one specific surface
+#   bash build_all.sh h2s:azzam    # build one specific surface
 #
 # Every molecule is built from a committed, Enzyme-clean source exposing the
 # unified ABI `subroutine poten(x, f)` (x in Å/rad, f in cm^-1), via the single

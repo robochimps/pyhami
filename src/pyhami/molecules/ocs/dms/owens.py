@@ -807,18 +807,21 @@ class Owens(DipoleSurface):
     coord_system : CoordinateSystem
         OCS :class:`~pyhami.coords.xyz.Valence` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
-        one).  Used for type validation, the Cartesian embedding, and
+        one).  The base may be placed in a rotated molecule-fixed frame,
+        e.g. ``Eckart(xyz.Valence(masses), q_ref)``, in which case the
+        dipole is returned in that frame.
+        Used for type validation, the Cartesian embedding, and
         transparent transformed-coordinate support.
     """
 
     _coord_system_type = xyz.Valence
 
-    def __init__(self, coord_system) -> None:
-        super().__init__(coord_system)
-        # Use the *base* embedding: the __call__ wrapper has already mapped
-        # transformed coordinates back to physical ones before _dipole runs.
-        base = coord_system.base if self._transf is not None else coord_system
-        self._q_to_cartesian = base  # CoM-frame Cartesians via __call__
+    # The dipole is built from the Cartesian geometry of the bound system,
+    # so it follows any molecule-fixed frame (e.g. Eckart) around the base.
+    _accepts_frames = True
 
     def __call__(self, q: jax.Array) -> jax.Array:
-        return _dipole(q, self._q_to_cartesian)
+        # ``_physical_system`` excludes the coordinate transformation (the
+        # __call__ wrapper has already applied its inverse to ``q``) but
+        # includes a Frame, whose rotated Cartesians define the output axes.
+        return _dipole(q, self._physical_system)
