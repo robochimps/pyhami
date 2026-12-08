@@ -97,29 +97,63 @@ class _CoordSurface(ABC):
             _wrapped_call.__name__ = raw_call.__name__
             cls.__call__ = _wrapped_call
 
-    def __init__(self, coord_system: "CoordinateSystem") -> None:
-        from pyhami.core.coords import TransformedCoordinateSystem
+    #: Whether the surface may be bound to a coordinate system defined in a
+    #: rotated molecule-fixed frame (:class:`~pyhami.core.frames.Frame`).
+    #: Frames only rotate the Cartesian geometry and leave the internal
+    #: coordinates unchanged, so rotation-invariant surfaces (every PES)
+    #: accept them.  Frame-dependent surfaces (dipoles) must opt in.
+    _accepts_frames: bool = True
 
-        if self._coord_system_type is not None:
-            direct_match  = isinstance(coord_system, self._coord_system_type)
-            wrapped_match = (
-                isinstance(coord_system, TransformedCoordinateSystem)
-                and isinstance(coord_system.base, self._coord_system_type)
+    def __init__(self, coord_system: "CoordinateSystem") -> None:
+        self._bind(coord_system)
+
+    def _bind(self, coord_system: "CoordinateSystem") -> None:
+        """Validate *coord_system* and store its layers on ``self``.
+
+        Accepted layouts, with ``B`` the declared
+        :attr:`_coord_system_type`::
+
+            B
+            Frame(B)                                  # e.g. Eckart(B, q_ref)
+            TransformedCoordinateSystem(B, transf)
+            TransformedCoordinateSystem(Frame(B), transf)
+
+        Sets ``coord_system`` (as passed), ``_transf`` (the transformation
+        or ``None``) and ``_physical_system`` (the system in whose internal
+        coordinates the raw ``__call__`` is evaluated, including any frame).
+        """
+        from pyhami.core.coords import TransformedCoordinateSystem
+        from pyhami.core.frames import Frame
+
+        if isinstance(coord_system, TransformedCoordinateSystem):
+            transf, physical = coord_system.transform, coord_system.base
+        else:
+            transf, physical = None, coord_system
+
+        geometric, has_frame = physical, False
+        while isinstance(geometric, Frame):
+            geometric, has_frame = geometric.base, True
+
+        if self._coord_system_type is not None and not isinstance(
+            geometric, self._coord_system_type
+        ):
+            raise TypeError(
+                f"{type(self).__name__} requires a "
+                f"{self._coord_system_type.__name__} coordinate system "
+                f"(optionally in a Frame and/or wrapped in a "
+                f"TransformedCoordinateSystem), got {type(coord_system).__name__}."
             )
-            if not (direct_match or wrapped_match):
-                raise TypeError(
-                    f"{type(self).__name__} requires a "
-                    f"{self._coord_system_type.__name__} coordinate system "
-                    f"(or a TransformedCoordinateSystem wrapping one), "
-                    f"got {type(coord_system).__name__}."
-                )
+        if has_frame and not self._accepts_frames:
+            raise TypeError(
+                f"{type(self).__name__} returns its result in a fixed frame "
+                "convention and cannot follow a rotated molecule-fixed frame "
+                f"({type(physical).__name__}).  Bind it to the unrotated "
+                "coordinate system and rotate the result explicitly."
+            )
 
         self.coord_system = coord_system
-        self._transf = (
-            coord_system.transform
-            if isinstance(coord_system, TransformedCoordinateSystem)
-            else None
-        )
+        self._transf = transf
+        self._physical_system = physical
 
     def rebind(self, coord_system: "CoordinateSystem") -> "_CoordSurface":
         """Return a copy of this surface bound to another coordinate system.
@@ -142,20 +176,13 @@ class _CoordSurface(ABC):
         Parameters
         ----------
         coord_system : CoordinateSystem
-            The coordinate system to bind to, plain or transformed.
+            The coordinate system to bind to, plain, in a frame, or transformed.
 
         Returns
         -------
         _CoordSurface
             A shallow copy; the original is left untouched.
         """
-        from pyhami.core.coords import TransformedCoordinateSystem
-
         obj = copy.copy(self)
-        obj.coord_system = coord_system
-        obj._transf = (
-            coord_system.transform
-            if isinstance(coord_system, TransformedCoordinateSystem)
-            else None
-        )
+        obj._bind(coord_system)
         return obj

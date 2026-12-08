@@ -20,6 +20,10 @@ All :class:`DipoleSurface` subclasses obey four invariants:
    the bond unit vectors).  When intensities are computed, this frame must
    be consistent with the embedding used by the
    :class:`~pyhami.core.coords.CoordinateSystem` / KEO.
+   Surfaces that construct their axes from the Cartesian geometry of the
+   bound coordinate system (``_accepts_frames = True``) may be bound to a
+   :class:`~pyhami.core.frames.Frame`, e.g. ``Eckart(base, q_ref)``, and
+   then return the dipole in that frame.  Other surfaces refuse a frame.
 
 4. **Coordinate type safety** — each concrete surface declares
    :attr:`_coord_system_type`; the constructor validates it (inherited
@@ -99,6 +103,12 @@ class DipoleSurface(_CoordSurface):
 
     #: Number of components returned by :meth:`__call__`.
     n_components: int = 3
+
+    #: A dipole is frame-dependent, so binding to a rotated frame
+    #: (:class:`~pyhami.core.frames.Frame`) is refused unless a concrete
+    #: surface builds its axes from the Cartesian geometry of the bound
+    #: coordinate system and sets this to ``True``.
+    _accepts_frames: bool = False
 
     @abstractmethod
     def __call__(self, q: jax.Array) -> jax.Array:
