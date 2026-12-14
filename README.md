@@ -5,12 +5,12 @@ using JAX for automatic differentiation and just-in-time compilation, enabling
 efficient and accurate computations in various coordinate systems. Potential energy
 surfaces for various molecules are implemented either as pure Python functions or as
 interfaces to external Fortran code. Fortran PESs are differentiated at the LLVM level
-using the [Enzyme](https://github.com/EnzymeAD/enzyme) plugin, which enables efficient
+using the Enzyme plugin, which enables efficient
 and accurate differentiation of Fortran code without any hand-written derivatives.
 
 Coordinates can be replaced by optimised ones: linear maps or pre-trained iResNet
 normalising flows, hosted on Hugging Face, which can be loaded frozen or
-fine-tuned (`trainable=True`).
+fine-tuned (`trainable=True`). 
 
 The library currently ships kinetic and potential energy operators for nine
 molecules (see the table below).
@@ -53,10 +53,10 @@ are given in the documentation (`docs/index.md`).
 | H₂CO | `AlRefaie` — Al-Refaie et al., MNRAS 448, 1704 (2015) | J | — | valence | linear, iResNet |
 | H₂O | `Conway` — Conway et al., Atmos. Chem. Phys. 20, 10015 (2020) | J | — | valence | — |
 | H₂O₂ | `Polyansky` — Polyansky et al., JPCA 117, 7367 (2013) | J | — | valence incl. torsion | — |
-| H₂S | `Tyuterev`, `TyuterevFortran` — Azzam et al., MNRAS 460, 4063 (2016) | J, F | `Azzam` — Azzam et al., JQSRT 161, 41 (2015) | valence | linear, linear (optimised), iResNet |
-| HCN | `Harris`, `HarrisFortran` — van Mourik et al., JCP 115, 3706 (2001) | J, F | — | Jacobi | iResNet |
+| H₂S | `Azzam`, `AzzamFortran` — Azzam et al., MNRAS 460, 4063 (2016) | J, F | `Azzam` — Azzam et al., JQSRT 161, 41 (2015) | valence | linear, linear (optimised), iResNet |
+| HCN | `VanMourik`, `VanMourikFortran` — van Mourik et al., JCP 115, 3706 (2001) | J, F | — | Jacobi | iResNet |
 | HCOOH | `TewFortran` — Tew & Mizukami, JPCA 120, 9815 (2016) | F | — | Cartesian | — |
-| NH₃ | `Polyansky`, `PolyanskiFortran` — Polyansky et al., JMS 327, 21 (2016) | J, F | — | valence (MORBID, umbrella) | — |
+| NH₃ | `Polyansky`, `PolyanskyFortran` — Polyansky et al., JMS 327, 21 (2016) | J, F | — | valence (umbrella) | — |
 | OCS | `Owens` (+ 3 variants) — Owens, PCCP 26, 17684 (2024) | J | `Owens` — Owens et al., MNRAS 530, 4004 (2024) | valence | — |
 
 The iResNet transformations are those of Saleh et al., J. Chem. Theory Comput.
@@ -67,15 +67,16 @@ The iResNet transformations are those of Saleh et al., J. Chem. Theory Comput.
 ```python
 import jax, jax.numpy as jnp
 from pyhami.masses import molecular_masses, Atom
-from pyhami.molecules.h2s.coords import XYZCoords, H2SIResNetTransformation
-from pyhami.molecules.h2s.pes import Tyuterev
+from pyhami.coords import xy2
+from pyhami.molecules.h2s.coords import H2SIResNetTransformation
+from pyhami.molecules.h2s.pes import Azzam
 from pyhami.core.coords import TransformedCoordinateSystem
 from pyhami.core.keo import KEO
 
 masses = molecular_masses([Atom.S, Atom.H, Atom.H])
-coords = TransformedCoordinateSystem(XYZCoords(masses), H2SIResNetTransformation())
+coords = TransformedCoordinateSystem(xy2.Valence(masses), H2SIResNetTransformation())
 
-keo, pes = KEO(coords), Tyuterev(coords)
+keo, pes = KEO(coords), Azzam(coords)
 q = jnp.zeros(3)                    # a geometry in the optimised coordinates
 G = jax.jit(keo.Gmat)(q)            # G-matrix [cm⁻¹]
 V = jax.jit(pes)(q)                 # potential energy [cm⁻¹]
@@ -86,8 +87,10 @@ V = jax.jit(pes)(q)                 # potential energy [cm⁻¹]
 Examples are provided in the
 [examples](https://github.com/robochimps/pyhami/tree/main/examples) directory.
 They include full variational calculations of vibrational spectra (H₂S, H₂CO,
-HCN), fine-tuning of linear and iResNet coordinate transformations (D₂S), and
-the computation of linear-transformation parameters.
+HCN), rovibrational spectra of H₂S in the Eckart, PAS or bisector frame,
+fine-tuning of linear and iResNet coordinate transformations (D₂S), the use of
+a PES in Z-matrix coordinates, and the computation of linear-transformation
+parameters.
 
 ## Building the documentation
 
