@@ -7,7 +7,7 @@ operators (KEO), potential energy surfaces (PES) and dipole moment surfaces
 The KEO is obtained purely by automatic differentiation of the map from internal
 to Cartesian coordinates: no per-molecule analytic formulas are needed. A PES
 can be a pure-JAX function or legacy Fortran code. Fortran surfaces are
-differentiated at the LLVM IR level with [Enzyme](https://enzyme.mit.edu) and
+differentiated at the LLVM IR level with Enzyme and
 exposed to JAX through the XLA FFI, so they compose with `jax.jit`, `jax.vmap`
 and `jax.grad` like any other JAX function.
 
@@ -21,12 +21,17 @@ with `trainable=True` its parameters become differentiable JAX leaves.
 The library provides a modular pipeline:
 
 1. **Coordinate systems** — the internal coordinates of a molecule and their map
-   to Cartesian coordinates (`pyhami.core.coords`, `pyhami.molecules.<mol>.coords`).
-2. **Kinetic energy operator** — the G-matrix and the pseudopotential, by
+   to Cartesian coordinates. Ready-made systems are grouped by topology in
+   `pyhami.coords`, and any molecule can be set up from a Z-matrix
+   (`pyhami.coords.generic.ZMatrix`).
+2. **Molecule-fixed frames** — the Eckart frame and the principal axis system,
+   which rotate the Cartesian geometry of any coordinate system
+   (`pyhami.core.frames`).
+3. **Kinetic energy operator** — the G-matrix and the pseudopotential, by
    automatic differentiation (`pyhami.core.keo`).
-3. **Potential energy and dipole moment surfaces** — V(q) in cm⁻¹ and μ(q) in
+4. **Potential energy and dipole moment surfaces** — V(q) in cm⁻¹ and μ(q) in
    Debye, JAX-native or Fortran/Enzyme (`pyhami.core.pes`, `pyhami.core.dms`).
-4. **Coordinate transformations** — linear or learned (iResNet) maps q → q̃ that
+5. **Coordinate transformations** — linear or learned (iResNet) maps q → q̃ that
    improve basis-set convergence; frozen by default, trainable on request
    (`pyhami.core.coords`, `pyhami.core.iresnet`).
 
@@ -40,14 +45,16 @@ the ones exported from `pyhami.molecules.<mol>.pes`, `.dms` and `.coords`.
 | Molecule | PES | Backend | DMS | Coordinates | Transformations |
 |----------|-----|---------|-----|-------------|-----------------|
 | CH₃F | `Owens` · `OwensFortran`[^ch3f_pes] | J, F | — | valence (r, α, sym. τ): `zxy3.ValenceSymTau` | — |
-| H₂CO | `AlRefaie`[^h2co_pes] | J | — | valence: `zxy2.Valence` | linear · iResNet[^iresnet] |
+| H₂CO | `AlRefaie`[^h2co_pes] | J | — | valence: `zxy2.Valence` | linear · iResNet |
 | H₂O | `Conway`[^h2o_pes] | J | — | valence: `xy2.Valence` | — |
 | H₂O₂ | `Polyansky`[^h2o2_pes] | J | — | valence incl. torsion: `x2y2.Valence` | — |
-| H₂S | `Azzam` · `AzzamFortran`[^h2s_pes] | J, F | `Azzam`[^h2s_dms] | valence: `xy2.Valence` | linear · linear (optimised) · iResNet[^iresnet] |
-| HCN | `VanMourik` · `VanMourikFortran`[^hcn_pes] | J, F | — | Jacobi: `xyz.Jacobi` | iResNet[^iresnet] |
+| H₂S | `Azzam` · `AzzamFortran`[^h2s_pes] | J, F | `Azzam`[^h2s_dms] | valence: `xy2.Valence` | linear · linear (optimised) · iResNet |
+| HCN | `VanMourik` · `VanMourikFortran`[^hcn_pes] | J, F | — | Jacobi: `xyz.Jacobi` | iResNet |
 | HCOOH | `TewFortran`[^hcooh_pes] | F | — | Cartesian: `Cartesian` | — |
 | NH₃ | `Polyansky` · `PolyanskyFortran`[^nh3_pes] | J, F | — | valence (umbrella): `xy3.ValenceUmbrella` | — |
 | OCS | `Owens` (+ 3 variants)[^ocs_pes] | J | `Owens`[^ocs_dms] | valence: `xyz.Valence` | — |
+
+The iResNet transformations are those of Saleh et al.[^iresnet]
 
 Conventions (all molecules): bond lengths in Å, angles in radians; PES classes
 return energies in cm⁻¹ and DMS classes return dipoles in Debye.
@@ -55,9 +62,7 @@ return energies in cm⁻¹ and DMS classes return dipoles in Debye.
 [^iresnet]: Y. Saleh, Á. Fernández Corral, E. Vogt, A. Iske, J. Küpper and
     A. Yachmenev, "Computing excited states of molecules using normalizing
     flows", J. Chem. Theory Comput. **21**, 5221 (2025).
-    doi:10.1021/acs.jctc.5c00590. The trained models are downloaded on first use
-    from a pinned Hugging Face repository (`config.json` + `flax_model.msgpack`,
-    no code) and cached locally; later calls run offline.
+    doi:10.1021/acs.jctc.5c00590.
 [^ch3f_pes]: A. Owens, A. Yachmenev, J. Küpper, S. N. Yurchenko and W. Thiel,
     "The rotation–vibration spectrum of methyl fluoride from first principles",
     Phys. Chem. Chem. Phys. **21**, 3496 (2019). doi:10.1039/C8CP01721B

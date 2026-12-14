@@ -1,16 +1,19 @@
 # Usage and basic examples
 
-`pyhami` is organised by molecule. Everything that is molecule-specific —
-internal coordinate systems, potential energy surfaces (PES), dipole moment
-surfaces (DMS), and coordinate transformations — lives under
-`pyhami.molecules.<molecule>`. The machinery common to every molecule — the
-kinetic energy operator (KEO), the surface base classes, and the
-coordinate-transformation interface — lives under `pyhami.core` and is built
-generically from whatever coordinate system a molecule provides:
+`pyhami` has three parts. Everything that is molecule-specific — potential
+energy surfaces (PES), dipole moment surfaces (DMS) and coordinate
+transformations — lives under `pyhami.molecules.<molecule>`. Coordinate systems
+are shared by all molecules of the same topology and live in `pyhami.coords`
+(for example `xy2.Valence` for H₂O and H₂S). Each molecule package re-exports
+the coordinate system it uses. The machinery common to every molecule — the
+kinetic energy operator (KEO), the surface base classes, the
+coordinate-transformation interface, molecule-fixed frames and Z-matrix
+coordinates — lives under `pyhami.core` and works with any coordinate system:
 
 ```
 pyhami/
-├── core/            # coords, keo, pes, dms, iresnet — molecule-independent
+├── core/            # coords, keo, pes, dms, iresnet, frames, zmatrix — molecule-independent
+├── coords/          # ready-made coordinate systems by topology (xy2, xyz, …, generic)
 └── molecules/
     └── h2s/
         ├── coords/  # re-exports xy2.Valence; linear & iResNet transformations
@@ -187,6 +190,140 @@ def loss(transf):
 Complete training scripts are `examples/d2s_train_lin_params.py` and
 `examples/d2s_train_nlin_params.py`.
 
+## Molecule-fixed frames
+
+Each coordinate system places the molecule in the orientation given by its
+geometric construction. For example, `xy2.Valence` uses the bisector frame. A
+frame from `pyhami.core.frames` wraps a coordinate system and rotates its
+Cartesian geometry into another molecule-fixed frame. A frame is itself a
+coordinate system, so it can be passed to `KEO`, to the surfaces, and to
+`TransformedCoordinateSystem`:
+
+```python
+from scipy import optimize
+from pyhami.core.frames import Eckart, PAS
+
+base_coords = xy2.Valence(masses)
+q_eq = jnp.array(optimize.minimize(
+    lambda q: float(Azzam(base_coords)(jnp.array(q))), x0=[1.34, 1.34, 1.6]
+).x)                                            # reference geometry
+
+eckart = Eckart(base_coords, q_eq)              # Eckart conditions w.r.t. q_eq
+keo    = KEO(eckart)
+
+# optimised coordinates on top of the Eckart frame
+keo_tilde = KEO(TransformedCoordinateSystem(eckart, transf))
+```
+
+Two frames are available.
+
+- `Eckart(base, q_ref, method="exp_kappa")` imposes the Eckart rotational
+  conditions with respect to the reference geometry `base(q_ref)`. The default
+  solver is the exp(−κ) method. `method="quaternion"` uses the quaternion
+  method instead, and `method="exp_kappa_direct"` differentiates through the
+  iterations of the exp(−κ) solver. Construction fails if the reference
+  geometry is (nearly) linear.
+- `PAS(base, q_ref, representation="Ir")` uses the principal axes of the
+  inertia tensor at each geometry. Construction fails for symmetric tops and
+  linear molecules.
+
+A rotation leaves the internal coordinates unchanged. The vibrational block of
+the G-matrix, the pseudopotential and all J = 0 results are therefore the same
+in every frame. The frame changes the rotational and Coriolis blocks of the
+G-matrix, which enter for J > 0.
+
+Both frames have a `check` method that runs on a batch of geometries. Run it on
+the quadrature grid you use, since the construction only tests the reference
+geometry. For the PAS, a `min_gap` much smaller than at the reference geometry
+means that two principal moments cross on the grid. The principal axes then
+switch, and the G-matrix is wrong at those points. This happens for H₂S on a
+typical Hermite grid, so use the Eckart frame there:
+
+```python
+print(eckart.check(q_grid))   # {'max_residual': ..., 'max_cond': ...}
+print(PAS(base_coords, q_eq).check(q_grid))   # {'min_gap': ...}
+```
+
+Here `q_grid` holds the grid points in the coordinates of `base_coords`. For
+transformed coordinates, apply `transf.inverse` to the grid first.
+
+A frame cannot wrap coordinates with a trainable transformation, since its
+reference geometry is computed once at construction. Put the frame on the
+physical coordinates and the transformation on top, as in
+`TransformedCoordinateSystem(Eckart(base, q_ref), transf)`.
+
+**Surfaces in a frame.** Every PES accepts a coordinate system in a frame,
+since the potential does not depend on the orientation. A dipole moment
+surface returns a vector in a molecule-fixed frame, so it accepts a frame only
+if it computes the dipole from the rotated Cartesian geometry. The H₂S `Azzam`
+and the OCS `Owens` dipole surfaces do this and then return the dipole in the
+chosen frame. Other dipole surfaces raise a `TypeError` when bound to a frame.
+
+The complete example is `examples/h2s_compute_rovib_spectra.py`. It computes
+rovibrational energies of H₂S for any J in the iResNet coordinates and the
+Eckart, PAS or bisector frame.
+
+## Z-matrix coordinates
+
+A molecule that has no ready-made coordinate system can be described by a
+Z-matrix. Each row lists the reference atoms of one atom, with indices of atoms
+placed earlier. Row i is `()` for the first atom, `(j,)` for the second atom
+(bond to j), `(j, k)` for the third atom (bond to j and angle with k), and
+`(j, k, l)` for every further atom (bond to j, angle with k and dihedral with
+l). For H₂O₂ with atoms ordered [O, O, H, H]:
+
+```python
+from pyhami.coords.generic import ZMatrix
+
+masses = molecular_masses([Atom.O, Atom.O, Atom.H, Atom.H])
+coords = ZMatrix(masses, [(), (0,), (0, 1), (1, 0, 2)])
+coords.coordinate_names
+# ('r(1,0)', 'r(2,0)', 'a(2,0,1)', 'r(3,1)', 'a(3,1,0)', 'd(3,1,0,2)')
+keo = KEO(coords)
+```
+
+The coordinates are ordered atom by atom, in Å and radians. Pass `q_ref=` at
+construction to get a warning when the reference atoms of a dihedral are
+(nearly) collinear at that geometry.
+
+A PES is defined in the coordinates it was fitted in. To use it in other
+coordinates, map between the two coordinate systems with `CoordinateChange`.
+The map goes through the Cartesian geometry. The example below uses H₂S in a
+Z-matrix where the second H is bonded to the first H instead of S:
+
+```python
+from pyhami.core.coords import CoordinateChange
+
+masses  = molecular_masses([Atom.S, Atom.H, Atom.H])
+valence = xy2.Valence(masses)                       # coordinates of the PES
+zmat    = ZMatrix(masses, [(), (0,), (1, 0)])       # r(S-H1), r(H1-H2), a(H2-H1-S)
+
+change = CoordinateChange(valence, zmat)
+coords = TransformedCoordinateSystem(valence, change)
+pes    = Azzam(coords)       # takes Z-matrix coordinates
+keo    = KEO(coords)         # the KEO in Z-matrix coordinates
+
+q_z = change.forward(q_eq)   # valence geometry → Z-matrix coordinates
+```
+
+The complete example is `examples/h2s_zmatrix_coordinates.py`. It checks that
+the harmonic frequencies from the GF method are the same in both coordinate
+systems.
+
+## Analytic KEO in Jacobi coordinates
+
+For a triatomic in Jacobi coordinates (`xyz.Jacobi`), `JacobiKEO` computes the
+G-matrix and the pseudopotential from closed-form expressions. Unlike `KEO`, it
+stays valid at the linear geometries γ = 0 and γ = π. The masses are ordered as
+[single atom, diatom atom 1, diatom atom 2], for HCN [H, C, N]:
+
+```python
+from pyhami.coords import xyz
+from pyhami.core.keo import JacobiKEO
+
+keo = JacobiKEO(xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N])))
+```
+
 ## Further examples
 
 The [`examples/`](https://github.com/robochimps/pyhami/tree/main/examples)
@@ -196,8 +333,7 @@ checkout.
 
 **Vibrational spectra**
 
-- `h2s_compute_vib_spectra.py` — variational vibrational energies with the
-  Watson form of the KEO in the pre-trained H₂S iResNet coordinates
+- `h2s_compute_vib_spectra.py` — variational vibrational energies in the pre-trained H₂S iResNet coordinates
   (Gauss–Hermite quadrature, Hermite product basis, diagonalisation).
 - `h2s_compute_vib_spectra_podolsky.py` — H₂S with the Podolsky form of the KEO,
   which needs no pseudopotential.
@@ -205,14 +341,24 @@ checkout.
 - `hcn_compute_vib_spectra.py` — HCN in Jacobi coordinates with the iResNet
   transformation and the Podolsky KEO.
 
+**Rovibrational spectra**
+
+- `h2s_compute_rovib_spectra.py` — rovibrational energies of H₂S for any J in
+  the pre-trained iResNet coordinates, with the Podolsky KEO, Coriolis coupling
+  and a symmetric-top rotational basis. The molecule-fixed frame is the Eckart
+  frame (default), the PAS or the bisector frame. Run it as
+  `python examples/h2s_compute_rovib_spectra.py [J] [frame]`.
+
+**Coordinate systems**
+
+- `h2s_zmatrix_coordinates.py` — evaluates the H₂S PES and KEO in Z-matrix
+  coordinates with a different connectivity, using `CoordinateChange`, and
+  checks that the harmonic frequencies agree with those in valence
+  coordinates.
+
 **Training coordinate transformations**
 
 - `d2s_train_lin_params.py` — fine-tunes the linear H₂S coordinates for D₂S.
 - `d2s_train_nlin_params.py` — fine-tunes the H₂S iResNet for D₂S with the
   Podolsky KEO and a sum-factorised Hamiltonian.
 
-**Linear-transformation parameters**
-
-- `h2co_compute_lin_params.py`, `hcn_compute_lin_params.py`,
-  `nh3_compute_lin_params.py` — compute the shift (equilibrium geometry) and
-  scale (harmonic-oscillator widths) of a linear transformation from the PES.

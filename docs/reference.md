@@ -129,6 +129,27 @@ optionally freshly initialised) and `save_pretrained`.
    :show-inheritance:
 ```
 
+### Z-matrix coordinates
+
+`ZMatrix` is also re-exported as `pyhami.coords.generic.ZMatrix`.
+
+```{eval-rst}
+.. automodule:: pyhami.core.zmatrix
+   :members: bond_angle, dihedral_angle
+```
+
+### Molecule-fixed frames
+
+A frame wraps a coordinate system and rotates its Cartesian geometry. Every PES
+accepts a coordinate system in a frame. Of the dipole surfaces, only the H₂S
+`Azzam` and the OCS `Owens` accept one and return the dipole in that frame.
+
+```{eval-rst}
+.. automodule:: pyhami.core.frames
+   :members:
+   :show-inheritance:
+```
+
 ### iResNet transformations
 
 ```{eval-rst}
@@ -451,3 +472,9 @@ examples); they are not part of the installed `pyhami` package.
    :members:
    :undoc-members:
 ```
+
+### Symmetric-top rotational matrix elements
+
+`utils/symtop.py` builds the Wang-symmetrised symmetric-top basis and the matrix
+elements of the angular momentum operators J_a and J_a J_b. It is used by
+`examples/h2s_compute_rovib_spectra.py`; see the module docstring for details.
