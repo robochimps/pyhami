@@ -82,7 +82,7 @@ class ValenceUmbrella(XY3):
         sin_rho = jnp.sin(rho)
         cos_rho = jnp.cos(rho)
 
-        xyz = jnp.array(
+        cart = jnp.array(
             [
                 [0.0,                            0.0,                             0.0        ],  # X
                 [r1 * sin_rho,                   0.0,                             r1 * cos_rho],  # Y1
@@ -91,4 +91,4 @@ class ValenceUmbrella(XY3):
             ],
             dtype=jnp.float64,
         )
-        return xyz
+        return cart
