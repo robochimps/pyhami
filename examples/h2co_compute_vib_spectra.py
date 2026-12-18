@@ -37,8 +37,8 @@ if __name__ == "__main__":
     # ── Molecule setup ────────────────────────────────────────────────────────
     masses      = molecular_masses([Atom.C, Atom.O, Atom.H, Atom.H])
     base_coords = zxy2.Valence(masses)
-    #transf      = H2COIResNetTransformation()
-    transf = H2COLinearTransformation()
+    transf      = H2COIResNetTransformation()
+    #transf = H2COLinearTransformation()
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
     pes = AlRefaie(transf_coords)
     keo = KEO(transf_coords)
@@ -51,9 +51,9 @@ if __name__ == "__main__":
     # Basis weights: [2, 2, 2, 1, 1, 1] for (rCO, rCH1, rCH2, a1, a2, tau).
     # Use finer quadrature for the weight-1 angle DOFs.
     # Increase n_s and n_a for better convergence.
-    pmax = 4
-    n_s  = 4    # quadrature points per stretch DOF (weight 2)
-    n_a  = 5  # quadrature points per angle DOF   (weight 1)
+    pmax = 6
+    n_s  = 10    # quadrature points per stretch DOF (weight 2)
+    n_a  = 15  # quadrature points per angle DOF   (weight 1)
 
     xs, ws = hermgauss(n_s)
     xa, wa = hermgauss(n_a)
