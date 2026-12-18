@@ -5,7 +5,7 @@ to centre-of-mass Cartesians in whatever orientation its geometric
 construction produces.  A *frame* wraps such a coordinate system and
 rotates its output into a chosen body-fixed frame::
 
-    q --(base CoordinateSystem)--> xyz_CoM --(Frame: rotation R)--> xyz_CoM @ R.T
+    q --(base CoordinateSystem)--> cart_CoM --(Frame: rotation R)--> cart_CoM @ R.T
 
 Frames are themselves :class:`CoordinateSystem` objects, so they plug into
 :class:`~pyhami.core.keo.KEO` and compose with
@@ -51,11 +51,11 @@ jax.config.update("jax_enable_x64", True)
 __all__ = ["Frame", "Eckart", "EckartMethod", "PAS", "inertia_tensor"]
 
 
-def inertia_tensor(xyz: jax.Array, masses: jax.Array) -> jax.Array:
-    """Inertia tensor (amu Å^2) of CoM-frame Cartesians *xyz* (natoms, 3)."""
-    r2 = jnp.sum(xyz**2, axis=1)
+def inertia_tensor(cart: jax.Array, masses: jax.Array) -> jax.Array:
+    """Inertia tensor (amu Å^2) of CoM-frame Cartesians *cart* (natoms, 3)."""
+    r2 = jnp.sum(cart**2, axis=1)
     return jnp.einsum("i,ab->ab", masses * r2, jnp.eye(3)) - jnp.einsum(
-        "i,ia,ib->ab", masses, xyz, xyz
+        "i,ia,ib->ab", masses, cart, cart
     )
 
 
@@ -103,30 +103,30 @@ class Frame(CoordinateSystem):
         self.coordinate_names = base.coordinate_names
         self.atom_order = base.atom_order
         self.q_ref = jnp.asarray(q_ref, dtype=jnp.float64)
-        self.xyz_ref = base(self.q_ref)
+        self.cart_ref = base(self.q_ref)
 
     @abstractmethod
-    def rotation_matrix(self, xyz: jax.Array) -> jax.Array:
+    def rotation_matrix(self, cart: jax.Array) -> jax.Array:
         """Rotation R (3, 3) such that ``xyz @ R.T`` is in this frame.
 
-        *xyz* are CoM-frame Cartesians from ``self.base``.
+        *cart* are CoM-frame Cartesians from ``self.base``.
         """
 
     def to_cartesian(self, q: jax.Array) -> jax.Array:
-        xyz = self.base(q)
-        return xyz @ self.rotation_matrix(xyz).T
+        cart = self.base(q)
+        return cart @ self.rotation_matrix(cart).T
 
     def __call__(self, q: jax.Array) -> jax.Array:
         # A rotation keeps the centre of mass at the origin; no second shift.
         return self.to_cartesian(q)
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
-        """Internal coordinates of *xyz* via ``base.inverse``.
+    def inverse(self, cart: jax.Array) -> jax.Array:
+        """Internal coordinates of *cart* via ``base.inverse``.
 
         Valid when the base internal coordinates are rotation-invariant
         (bond lengths, angles, dihedrals, Jacobi coordinates, ...).
         """
-        return self.base.inverse(xyz)
+        return self.base.inverse(cart)
 
 
 # ---------------------------------------------------------------------------
@@ -149,11 +149,11 @@ class EckartMethod(str, Enum):
     QUATERNION = "quaternion"
 
 
-def _eckart_quaternion(xyz, xyz_ref, masses):
-    xyz_ma = xyz_ref - xyz
-    xyz_pa = xyz_ref + xyz
-    x_ma, y_ma, z_ma = xyz_ma.T
-    x_pa, y_pa, z_pa = xyz_pa.T
+def _eckart_quaternion(cart, cart_ref, masses):
+    cart_ma = cart_ref - cart
+    cart_pa = cart_ref + cart
+    x_ma, y_ma, z_ma = cart_ma.T
+    x_pa, y_pa, z_pa = cart_pa.T
 
     c11 = jnp.sum(masses * (x_ma**2 + y_ma**2 + z_ma**2))
     c12 = jnp.sum(masses * (y_pa * z_ma - y_ma * z_pa))
@@ -228,7 +228,7 @@ class Eckart(Frame):
         self.taylor_order = int(taylor_order)
         self.taylor_squaring = int(taylor_squaring)
 
-        _, umat = jp._u_and_umat(self.xyz_ref, self.xyz_ref, self.masses)
+        _, umat = jp._u_and_umat(self.cart_ref, self.cart_ref, self.masses)
         cond = float(np.linalg.cond(np.asarray(umat)))
         if not np.isfinite(cond) or cond > cond_max:
             raise ValueError(
@@ -237,13 +237,13 @@ class Eckart(Frame):
                 "non-linear reference geometry."
             )
 
-    def rotation_matrix(self, xyz: jax.Array) -> jax.Array:
+    def rotation_matrix(self, cart: jax.Array) -> jax.Array:
         if self.method is EckartMethod.QUATERNION:
-            return _eckart_quaternion(xyz, self.xyz_ref, self.masses)
+            return _eckart_quaternion(cart, self.cart_ref, self.masses)
         if self.method is EckartMethod.EXP_KAPPA_DIRECT:
-            return jp.solve_eckart(xyz, self.xyz_ref, self.masses, self.no_iters)[0]
+            return jp.solve_eckart(cart, self.cart_ref, self.masses, self.no_iters)[0]
         return jp.eckart_kappa(
-            xyz, self.xyz_ref, self.masses,
+            cart, self.cart_ref, self.masses,
             no_iters=self.no_iters,
             taylor_order=self.taylor_order,
             taylor_squaring=self.taylor_squaring,
@@ -251,8 +251,8 @@ class Eckart(Frame):
 
     def eckart_residual(self, q: jax.Array) -> jax.Array:
         """sum_i m_i r_ref,i x r_i at *q* (zero vector when converged)."""
-        xyz = self(q)
-        return jnp.einsum("i,ia->a", self.masses, jnp.cross(self.xyz_ref, xyz))
+        cart = self(q)
+        return jnp.einsum("i,ia->a", self.masses, jnp.cross(self.cart_ref, cart))
 
     def check(self, q_batch) -> dict:
         """Diagnostics over a batch of geometries (outside ``jit``).
@@ -266,7 +266,7 @@ class Eckart(Frame):
         res = jax.vmap(self.eckart_residual)(q_batch)
 
         def cond(q):
-            _, umat = jp._u_and_umat(self.base(q), self.xyz_ref, self.masses)
+            _, umat = jp._u_and_umat(self.base(q), self.cart_ref, self.masses)
             return jnp.linalg.cond(umat)
 
         return {
@@ -365,7 +365,7 @@ class PAS(Frame):
         self._perm = PAS_REPRESENTATIONS[representation]
         self.gap_tol = float(gap_tol)
 
-        moments, vecs = np.linalg.eigh(np.asarray(inertia_tensor(self.xyz_ref, self.masses)))
+        moments, vecs = np.linalg.eigh(np.asarray(inertia_tensor(self.cart_ref, self.masses)))
         gap = _relative_gap(moments)
         if gap < self.gap_tol:
             raise ValueError(
@@ -380,16 +380,16 @@ class PAS(Frame):
         vecs[:, 2] = np.cross(vecs[:, 0], vecs[:, 1])
         self._axes_ref = jnp.asarray(vecs)
 
-    def principal_axes(self, xyz: jax.Array) -> tuple[jax.Array, jax.Array]:
+    def principal_axes(self, cart: jax.Array) -> tuple[jax.Array, jax.Array]:
         """Moments (ascending) and sign-fixed principal axes (columns a, b, c)."""
-        moments, v = jp.eigh(inertia_tensor(xyz, self.masses))
+        moments, v = jp.eigh(inertia_tensor(cart, self.masses))
         dots = jnp.sum(v * self._axes_ref, axis=0)
         v = v * jnp.where(dots >= 0.0, 1.0, -1.0)[None, :]
         a, b = v[:, 0], v[:, 1]
         return moments, jnp.stack([a, b, jnp.cross(a, b)], axis=1)
 
-    def rotation_matrix(self, xyz: jax.Array) -> jax.Array:
-        _, axes = self.principal_axes(xyz)
+    def rotation_matrix(self, cart: jax.Array) -> jax.Array:
+        _, axes = self.principal_axes(cart)
         return axes[:, self._perm].T
 
     def check(self, q_batch) -> dict:

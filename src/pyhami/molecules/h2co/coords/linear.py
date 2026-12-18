@@ -13,10 +13,13 @@ The physical coordinates are (rCO [Å], rCH₁ [Å], rCH₂ [Å], αOCH₁ [rad]
     q̃ = (q − b) / a     →  q̃ ≈ 0 at equilibrium
     q  = b + a * q̃
 
-Parameters (scale *a* and shift *b* at the H₂CO equilibrium geometry):
+Parameters (computed by ``examples/h2co_compute_lin_params.py``): *b* is the
+equilibrium geometry of the :class:`~pyhami.molecules.h2co.pes.AlRefaie` PES
+and *a* the harmonic-oscillator widths a_k = (G_kk / (2 F_kk))^(1/4), with
+G the vibrational G-matrix and F the Hessian of the PES at *b*:
 
-    a = [ 0.35106997, 0.51432682, 0.51432682, 0.42534748, 0.42534748, -0.54647495]
-    b = [1.20337419, 1.10377465, 1.10377465, 2.1265833, 2.1265833, np.pi]
+    a = [0.04402037, 0.09278758, 0.09278758, 0.12978853, 0.12978853, 0.25259684]
+    b = [1.2, 1.1, 1.1, 2.13, 2.13, np.pi]
 
 Usage
 -----
@@ -51,22 +54,22 @@ from pyhami.core.coords import LinearTransformation
 
 #: Scale factors *a* (Hermite oscillator widths).
 LINEAR_A: tuple[float, float, float, float, float, float] = (
-    0.35106997,
-    0.51432682,
-    0.51432682,
-    0.42534748,
-    0.42534748,
-    -0.54647495,
+    0.04402037,
+    0.09278758,
+    0.09278758,
+    0.12978853,
+    0.12978853,
+    0.25259684,
 )
 
 #: Shift *b* — equilibrium geometry
 #: (rCO [Å], rCH₁ [Å], rCH₂ [Å], αOCH₁ [rad], αOCH₂ [rad], τ [rad]).
 LINEAR_B: tuple[float, float, float, float, float, float] = (
-    1.20337419,
-    1.10377465,
-    1.10377465,
-    2.1265833,
-    2.1265833,
+    1.2,
+    1.1,
+    1.1,
+    2.13,
+    2.13,
     np.pi,
 )
 

@@ -215,10 +215,16 @@ def poten(q):
             costau,
         ]
     ).T
-    v = jnp.sum(
-        jnp.array([c * jnp.prod(jnp.power(y, i), axis=-1) for c, i in zip(coefs, ind)]),
-        axis=0,
-    )
+    # Monomials prod_k y_k**ind[t, k] from a table of integer powers y_k**n
+    # built by repeated multiplication.  jnp.power(y, i) with an array of
+    # exponents has NaN second derivatives at y = 0 (the planar geometry,
+    # cos(tau) + 1 = 0, and r = r_eq in the Morse variables).
+    powers = [jnp.ones_like(y)]
+    for _ in range(int(ind.max())):
+        powers.append(powers[-1] * y)
+    powers = jnp.stack(powers)                           # (n_max + 1, ..., 6)
+    mono = powers[ind, ..., np.arange(ind.shape[1])]     # (n_terms, 6, ...)
+    v = jnp.tensordot(coefs, jnp.prod(mono, axis=1), axes=1)
     return v
 
 

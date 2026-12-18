@@ -79,7 +79,7 @@ class Valence(XYZ):
     def to_cartesian(self, q: jax.Array) -> jax.Array:
         """q = (r1, r2, alpha) → Cartesian (3, 3)."""
         r1, r2, a = q
-        xyz = jnp.array(
+        cart = jnp.array(
             [
                 [0.0, 0.0, 0.0],
                 [r1 * jnp.cos(a / 2), 0.0,  r1 * jnp.sin(a / 2)],
@@ -87,11 +87,11 @@ class Valence(XYZ):
             ],
             dtype=jnp.float64,
         )
-        return xyz
+        return cart
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
+    def inverse(self, cart: jax.Array) -> jax.Array:
         """Cartesian (3, 3) → q = (r1, r2, alpha)."""
-        xA, xB, xC = xyz
+        xA, xB, xC = cart
         v1 = xA - xB
         v2 = xA - xC
         r1 = jnp.linalg.norm(v1)
@@ -143,7 +143,7 @@ class Jacobi(XYZ):
         # YZ centre-of-mass z-coordinate (Z at origin, Y at z=r)
         z_com_YZ = m_Y * r / (m_Y + m_Z)
 
-        xyz = jnp.array(
+        cart = jnp.array(
             [
                 # X: at distance R from the YZ CoM, at angle gamma from the z axis
                 [R * jnp.sin(gamma), 0.0, z_com_YZ + R * jnp.cos(gamma)],
@@ -154,11 +154,11 @@ class Jacobi(XYZ):
             ],
             dtype=jnp.float64,
         )
-        return xyz
+        return cart
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
+    def inverse(self, cart: jax.Array) -> jax.Array:
         """Cartesian (3, 3), rows [X, Y, Z] → q = (r, R, gamma)."""
-        xX, xY, xZ = xyz
+        xX, xY, xZ = cart
         m_X, m_Y, m_Z = self.masses
 
         com_YZ = (m_Y * xY + m_Z * xZ) / (m_Y + m_Z)

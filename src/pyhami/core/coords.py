@@ -215,18 +215,18 @@ class CoordinateSystem(ABC):
         centre of mass using ``self.masses``.  This is what
         :class:`~pyhami.core.keo.KEO` and every other consumer call.
         """
-        xyz = self.to_cartesian(q)
-        com = jnp.dot(self.masses, xyz) / jnp.sum(self.masses)
-        return xyz - com[None, :]
+        cart = self.to_cartesian(q)
+        com = jnp.dot(self.masses, cart) / jnp.sum(self.masses)
+        return cart - com[None, :]
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
+    def inverse(self, cart: jax.Array) -> jax.Array:
         """Return internal coordinates from Cartesian coordinates.
 
         Optional — not required by :class:`~pyhami.core.keo.KEO`.
 
         Parameters
         ----------
-        xyz : jax.Array, shape (natoms, 3)
+        cart : jax.Array, shape (natoms, 3)
 
         Returns
         -------
@@ -379,8 +379,8 @@ class TransformedCoordinateSystem(CoordinateSystem):
         # (redundant) second shift so results are bit-identical to base.
         return self.to_cartesian(q_new)
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
-        q_old = self.base.inverse(xyz)
+    def inverse(self, cart: jax.Array) -> jax.Array:
+        q_old = self.base.inverse(cart)
         return self.transform.forward(q_old)
 
 

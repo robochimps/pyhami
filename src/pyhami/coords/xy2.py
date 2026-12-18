@@ -62,7 +62,7 @@ class Valence(XY2, _ValenceXYZ):
         from pyhami.masses import molecular_masses, Atom
 
         coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
-        xyz    = coords(jnp.array([1.34, 1.34, 1.61]))   # (3, 3) CoM frame
+        cart   = coords(jnp.array([1.34, 1.34, 1.61]))   # (3, 3) CoM frame
     """
 
     atom_order = ("X", "Y1", "Y2")

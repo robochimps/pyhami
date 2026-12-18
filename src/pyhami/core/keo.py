@@ -100,12 +100,12 @@ class KEO:
         nq     = q.shape[0]
         natoms = masses.shape[0]
 
-        xyz   = coords(q)                         # (natoms, 3)
-        xyz_g = jax.jacfwd(coords)(q)             # (natoms, 3, nq)
+        cart   = coords(q)                        # (natoms, 3)
+        cart_g = jax.jacfwd(coords)(q)            # (natoms, 3, nq)
 
-        tvib = xyz_g                              # (natoms, 3, nq)
+        tvib = cart_g                             # (natoms, 3, nq)
         trot = jnp.transpose(
-            jnp.dot(eps, xyz.T), (2, 0, 1)
+            jnp.dot(eps, cart.T), (2, 0, 1)
         )                                          # (natoms, 3, 3)
         ttra = jnp.broadcast_to(
             jnp.eye(3, dtype=jnp.float64),

@@ -77,7 +77,7 @@ class ValenceSymTau(ZXY3):
         tau1 = jnp.sqrt(6) / 3 * stau1 + 2 * jnp.pi / 3
         tau2 = -1 / jnp.sqrt(6) * stau1 + 1 / jnp.sqrt(2) * stau2 + 2 * jnp.pi / 3
         tau3 = -1 / jnp.sqrt(6) * stau1 - 1 / jnp.sqrt(2) * stau2 + 2 * jnp.pi / 3
-        xyz = jnp.array(
+        cart = jnp.array(
             [
                 [0.0, 0.0, 0.0],
                 [0.0, 0.0, r0],
@@ -95,4 +95,4 @@ class ValenceSymTau(ZXY3):
             ]
         )
 
-        return xyz
+        return cart

@@ -37,9 +37,9 @@ if __name__ == "__main__":
     batch_Gmat = jax.jit(jax.vmap(keo.Gmat))
  
     # PES instances — pass the xy2.Valence for type validation
-    coords_xyz  = xy2.Valence(masses)
-    pes_jax     = Azzam(coords_xyz)
-    pes_fortran = AzzamFortran(coords_xyz)
+    coords      = xy2.Valence(masses)
+    pes_jax     = Azzam(coords)
+    pes_fortran = AzzamFortran(coords)
 
     # Identical interface: jax.vmap over a scalar __call__
     batch_energy_jax     = jax.jit(jax.vmap(pes_jax))

@@ -98,19 +98,19 @@ def test_dihedral_sign_is_iupac():
 def test_geometry_reproduces_q(masses, zmat, q0):
     z = ZMatrix(masses, zmat)
     for q in _displaced(q0):
-        xyz = z(q)
+        cart = z(q)
         n = 0
         for i, row in enumerate(z.zmatrix[1:], start=1):
-            np.testing.assert_allclose(jnp.linalg.norm(xyz[i] - xyz[row[0]]), q[n], atol=1e-12)
+            np.testing.assert_allclose(jnp.linalg.norm(cart[i] - cart[row[0]]), q[n], atol=1e-12)
             n += 1
             if i >= 2:
-                np.testing.assert_allclose(bond_angle(xyz[i], xyz[row[0]], xyz[row[1]]), q[n], atol=1e-12)
+                np.testing.assert_allclose(bond_angle(cart[i], cart[row[0]], cart[row[1]]), q[n], atol=1e-12)
                 n += 1
             if i >= 3:
                 np.testing.assert_allclose(
-                    dihedral_angle(xyz[i], xyz[row[0]], xyz[row[1]], xyz[row[2]]), q[n], atol=1e-12)
+                    dihedral_angle(cart[i], cart[row[0]], cart[row[1]], cart[row[2]]), q[n], atol=1e-12)
                 n += 1
-        np.testing.assert_allclose(z.inverse(xyz), q, atol=1e-12)
+        np.testing.assert_allclose(z.inverse(cart), q, atol=1e-12)
 
 
 # ---------------------------------------------------------------------------
@@ -130,8 +130,8 @@ HAND_WRITTEN = {
 }
 
 
-def _distances(xyz):
-    return jnp.linalg.norm(xyz[:, None, :] - xyz[None, :, :], axis=-1)
+def _distances(cart):
+    return jnp.linalg.norm(cart[:, None, :] - cart[None, :, :], axis=-1)
 
 
 @pytest.mark.parametrize("name", list(HAND_WRITTEN))

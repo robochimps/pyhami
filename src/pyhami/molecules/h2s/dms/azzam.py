@@ -186,9 +186,9 @@ params2 = [
 
 
 def dipole(q, internal_to_cartesian):
-    xyz = internal_to_cartesian(q)
+    cart = internal_to_cartesian(q)
 
-    x0, x1, x2 = xyz
+    x0, x1, x2 = cart
     x1 = x1 - x0
     x2 = x2 - x0
 
@@ -575,9 +575,9 @@ class Azzam(DipoleSurface):
     * **u₂** = perpendicular in the molecular plane
     * **u₃** = out-of-plane normal (``u₁ × u₂``)
 
-    The coordinate transform from ``q`` to Cartesian xyz (used to build the
+    The coordinate transform from ``q`` to Cartesian coordinates (used to build the
     molecule-fixed frame, which is intrinsic to this fit) is provided by
-    :func:`pyhami.molecules.h2s.coords_xyz.internal_to_cartesian` and can be
+    :func:`pyhami.molecules.h2s.coords.internal_to_cartesian` and can be
     overridden by passing a custom callable to :func:`dipole`.
 
     Parameters
