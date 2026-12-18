@@ -6,7 +6,7 @@ applies the inverse transform before every evaluation.
 
 Run from the repo root::
 
-    PYTHONPATH=. python tests/h2s_transformed_keo.py
+    PYTHONPATH=src pytest tests/test_transformed_keo.py -v
 """
 from __future__ import annotations
 

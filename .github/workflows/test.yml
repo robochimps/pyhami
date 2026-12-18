@@ -32,4 +32,4 @@ jobs:
 
       - name: Run structural + lint tests
         run: |
-          PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v --tb=short
+          PYTHONPATH=src pytest tests/test_structure.py tests/test_fortran_lint.py -v --tb=short

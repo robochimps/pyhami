@@ -16,9 +16,9 @@ q~ = f(q) produced by an iResNet normalizing flow are compared:
               g3  = 1/2 grad ln|det J|^T G J^T    (gvib3)
               g4  = 1/4 grad ln|det J|^T G grad ln|det J|   (gvib4)
           These are the tensors of the Hermitian (4-term) kinetic matrix
-          element used in tests/h2s_benchmark_watson_analytic_vs_ad.py.
+          element (Watson form).
 
-Both routes give the same Hamiltonian (see h2s_spectra_watson_analytic_vs_ad.py);
+Both routes give the same Hamiltonian (checked in tests/test_keo_ad_vs_chain_rule.py);
 the script checks G~ = gvib1 on every point and reports, per molecule:
 wall time per geometry (median of repeated calls, compilation excluded),
 compilation time, and the increase of the peak resident set size.
@@ -28,7 +28,7 @@ belongs to that configuration alone.
 
 Run::
 
-    python tests/perf_keo_ad_vs_manual.py                 # trained flows (HF cache)
+    python benchmarks/performance/perf_keo_ad_vs_manual.py                 # trained flows (HF cache)
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 MOLECULES = ("h2s", "h2co")

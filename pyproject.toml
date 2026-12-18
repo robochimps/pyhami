@@ -58,7 +58,7 @@ environment = { LLVM_BIN = "$LLVM_BIN", FLANG_BIN = "$FLANG_BIN", ENZYME_SO = "$
 
 # Run the test suite after each wheel is built.
 test-requires = ["pytest"]
-test-command = "pytest {project}/tests -x -q --ignore={project}/tests/hcn_fortran_vs_python.py"
+test-command = "pytest {project}/tests -x -q"
 
 [tool.cibuildwheel.macos]
 # Build native arm64 wheels (the machine you have now).
