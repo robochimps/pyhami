@@ -105,8 +105,7 @@ The KEO is needed in flow coordinates q̃ = f(q), where q are the base
 
 The script checks that G̃ from AD equals J G Jᵀ from the manual route at every
 point, and reports per molecule the time per geometry, compilation time and
-memory of each route, and the manual/AD ratios. The agreement of the full
-Hamiltonians from both routes is tested in `tests/test_keo_ad_vs_chain_rule.py`.
+memory of each route, and the manual/AD ratios.
 
 The trained flows are downloaded from HuggingFace on first use. The default
 batch is 32 geometries, because compiling the batched Watson pseudopotential

@@ -18,8 +18,8 @@ q~ = f(q) produced by an iResNet normalizing flow are compared:
           These are the tensors of the Hermitian (4-term) kinetic matrix
           element (Watson form).
 
-Both routes give the same Hamiltonian (checked in tests/test_keo_ad_vs_chain_rule.py);
-the script checks G~ = gvib1 on every point and reports, per molecule:
+Both routes give the same Hamiltonian; the script checks G~ = gvib1 on
+every point and reports, per molecule:
 wall time per geometry (median of repeated calls, compilation excluded),
 compilation time, and the increase of the peak resident set size.
 
