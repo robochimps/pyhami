@@ -1,4 +1,14 @@
-# Benchmarks: vibrational spectra in normalizing-flow coordinates
+# Benchmarks
+
+This folder holds two kinds of scripts:
+
+* **Vibrational spectra** (`*_compute_vib_spectra.py`): check that pyhami
+  reproduces published vibrational energies. A full run passes or fails.
+* **Performance studies** (`perf_*.py`): measure time and memory for the two
+  comparisons in the pyhami paper. They print tables and have no pass/fail
+  criterion beyond an agreement check between the two methods compared.
+
+## Vibrational spectra in normalizing-flow coordinates
 
 These scripts check that pyhami reproduces the vibrational energies computed
 with the iResNet (normalizing-flow) coordinates for H2S, HCN/HNC and H2CO, as
@@ -15,7 +25,7 @@ listed in the SI of
 | `h2co_compute_vib_spectra.py` | H2CO, valence coordinates, Hermite basis, Watson KEO, Tasmanian sparse grid |
 | `results/<molecule>.json` | Written by a full run: computed energies, maximum deviation, pass/fail |
 
-## Running
+### Running
 
 From the repository root, with pyhami importable (`pip install -e .` or `PYTHONPATH=src`):
 
@@ -31,7 +41,7 @@ the rounding of the table) unless `--tol` is given.
 
 H2CO needs `pip install Tasmanian` for its sparse grid.
 
-## Cost of the full runs
+### Cost of the full runs
 
 K is the number of basis functions and N the number of quadrature points.
 
@@ -45,3 +55,64 @@ The Hamiltonian is accumulated over chunks of grid points (`--chunk`), so
 memory stays at a few GB for all three (the K x K matrix itself is 0.9 GB for
 H2S and 1.6 GB for H2CO).
 
+## Performance studies
+
+Both scripts run every configuration (molecule and method) in its own
+subprocess. Peak memory is read from the process's maximum resident set size
+(`ru_maxrss`), and a separate process keeps one configuration's high-water mark
+from leaking into the next. Times are the median of `--reps` repeated batched
+calls with compilation excluded; compilation time is reported separately. The
+results are printed as a table, and no files are written.
+
+| File | Compares | Molecules |
+|---|---|---|
+| `perf_pes_fortran_vs_jax.py` | JAX-native and Fortran/Enzyme implementations of the same potential energy surface (PES) | H2S (Azzam), HCN (VanMourik), NH3 (Polyansky), CH3F (Owens) |
+| `perf_keo_ad_vs_manual.py` | Kinetic energy operator (KEO) in iResNet coordinates, by automatic differentiation (AD) or by the manual chain rule | H2S, H2CO |
+
+### `perf_pes_fortran_vs_jax.py`
+
+For each molecule the script evaluates both backends on random geometries
+around equilibrium and reports:
+
+* agreement: the maximum absolute differences of energies and gradients between
+  the two backends, over `--n-check` geometries (default 2000);
+* time per geometry for the energy and for its gradient, from a
+  `jax.jit(jax.vmap(...))` call on `--batch` geometries (default 1000);
+* compilation time for the energy plus the gradient, and the increase of the
+  peak resident set size.
+
+It needs the Fortran shared libraries built by `build_all.sh` for the current
+platform.
+
+```bash
+python benchmarks/perf_pes_fortran_vs_jax.py
+python benchmarks/perf_pes_fortran_vs_jax.py --molecules h2s nh3 --batch 10000
+```
+
+### `perf_keo_ad_vs_manual.py`
+
+The KEO is needed in flow coordinates q̃ = f(q), where q are the base
+(valence) coordinates and f is the trained iResNet. Two routes are timed:
+
+* **AD**: pyhami composes f with the base coordinate system
+  (`TransformedCoordinateSystem`) and JAX differentiates through the whole map.
+  Output per point: the G-matrix G̃(q̃) and the pseudopotential Ũ(q̃).
+* **Manual**: map back, q = f⁻¹(q̃); evaluate the G-matrix G(q) and the
+  pseudopotential U(q) in the base coordinates; then transform with the flow's
+  Jacobian J = ∂q̃/∂q and the gradient ∇ ln|det J|. This gives the four tensors
+  of the Watson-form kinetic matrix element: J G Jᵀ, ½ J G ∇ln|det J|,
+  ½ ∇ln|det J|ᵀ G Jᵀ and ¼ ∇ln|det J|ᵀ G ∇ln|det J|.
+
+The script checks that G̃ from AD equals J G Jᵀ from the manual route at every
+point, and reports per molecule the time per geometry, compilation time and
+memory of each route, and the manual/AD ratios. The agreement of the full
+Hamiltonians from both routes is tested in `tests/test_keo_ad_vs_chain_rule.py`.
+
+The trained flows are downloaded from HuggingFace on first use. The default
+batch is 32 geometries, because compiling the batched Watson pseudopotential
+becomes very slow above about 32 points for 6 degrees of freedom.
+
+```bash
+python benchmarks/perf_keo_ad_vs_manual.py
+python benchmarks/perf_keo_ad_vs_manual.py --molecules h2s --reps 10
+```
