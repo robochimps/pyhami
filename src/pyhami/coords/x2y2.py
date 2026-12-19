@@ -61,7 +61,7 @@ class Valence(X2Y2):
                        101.082 * jnp.pi / 180,
                        101.082 * jnp.pi / 180,
                        120.0   * jnp.pi / 180])
-        xyz = coords(q)   # (4, 3) CoM frame
+        cart = coords(q)   # (4, 3) CoM frame
     """
 
     units = ("angstrom", "angstrom", "angstrom", "radian", "radian", "radian")
@@ -73,7 +73,7 @@ class Valence(X2Y2):
         """q = (r0, r1, r2, alpha1, alpha2, tau) → Cartesian (4, 3)."""
         rOO, rOH1, rOH2, aHOO1, aHOO2, tau = q
 
-        xyz = jnp.array(
+        cart = jnp.array(
             [
                 # X1 at origin
                 [0.0, 0.0, 0.0],
@@ -94,4 +94,4 @@ class Valence(X2Y2):
             ],
             dtype=jnp.float64,
         )
-        return xyz
+        return cart

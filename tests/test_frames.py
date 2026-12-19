@@ -93,7 +93,7 @@ def test_eckart_conditions(name, method):
     for q in _displaced(q_ref, scale=0.1):
         np.testing.assert_allclose(frame.eckart_residual(q), 0.0, atol=1e-11)
     # at the reference geometry the frame coincides with the reference
-    np.testing.assert_allclose(frame(q_ref), frame.xyz_ref, atol=1e-12)
+    np.testing.assert_allclose(frame(q_ref), frame.cart_ref, atol=1e-12)
 
 
 @pytest.mark.parametrize("name", ASYMMETRIC)

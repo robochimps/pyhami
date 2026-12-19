@@ -73,7 +73,7 @@ class Valence(ZXY2):
     def to_cartesian(self, q: jax.Array) -> jax.Array:
         """q = (r0, r1, r2, alpha1, alpha2, tau) → Cartesian (4, 3)."""
         rCO, rCH1, rCH2, aOCH1, aOCH2, tau = q
-        xyz = jnp.array(
+        cart = jnp.array(
             [
                 [0.0, 0.0, 0.0],
                 [0.0, 0.0, rCO],
@@ -90,4 +90,4 @@ class Valence(ZXY2):
             ],
             dtype=jnp.float64,
         )
-        return xyz
+        return cart

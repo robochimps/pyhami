@@ -184,15 +184,15 @@ class ZMatrix(CoordinateSystem):
             )
         return jnp.stack(pos)
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
+    def inverse(self, cart: jax.Array) -> jax.Array:
         """Cartesian (natoms, 3) → q (rotation- and translation-invariant)."""
         out = []
         for i, row in enumerate(self.zmatrix[1:], start=1):
-            out.append(jnp.linalg.norm(xyz[i] - xyz[row[0]]))
+            out.append(jnp.linalg.norm(cart[i] - cart[row[0]]))
             if i >= 2:
-                out.append(bond_angle(xyz[i], xyz[row[0]], xyz[row[1]]))
+                out.append(bond_angle(cart[i], cart[row[0]], cart[row[1]]))
             if i >= 3:
-                out.append(dihedral_angle(xyz[i], xyz[row[0]], xyz[row[1]], xyz[row[2]]))
+                out.append(dihedral_angle(cart[i], cart[row[0]], cart[row[1]], cart[row[2]]))
         return jnp.stack(out)
 
     def check(self, q_batch) -> dict:
@@ -208,9 +208,9 @@ class ZMatrix(CoordinateSystem):
         q_batch = jnp.atleast_2d(jnp.asarray(q_batch, dtype=jnp.float64))
 
         def min_sin(q):
-            xyz = self.to_cartesian(q)
+            cart = self.to_cartesian(q)
             return jnp.min(jnp.array([
-                jnp.abs(jnp.sin(bond_angle(xyz[j], xyz[k], xyz[l]))) for j, k, l in rows
+                jnp.abs(jnp.sin(bond_angle(cart[j], cart[k], cart[l]))) for j, k, l in rows
             ]))
 
         return {"min_sin_reference_angle": float(jnp.min(jax.vmap(min_sin)(q_batch)))}

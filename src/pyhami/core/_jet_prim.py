@@ -331,8 +331,8 @@ def expm_taylor_squaring(a, taylor_order, taylor_squaring):
 # Eckart rotation, exp(-kappa) method
 # ---------------------------------------------------------------------------
 
-def _u_and_umat(xyz, xyz_ref, masses):
-    u = jnp.sum(masses[:, None, None] * xyz_ref[:, :, None] * xyz[:, None, :], axis=0)
+def _u_and_umat(cart, cart_ref, masses):
+    u = jnp.sum(masses[:, None, None] * cart_ref[:, :, None] * cart[:, None, :], axis=0)
     umat = jnp.array(
         [
             [u[0, 0] + u[1, 1], u[1, 2], -u[0, 2]],
@@ -353,7 +353,7 @@ def _skew(kxy, kxz, kyz):
     )
 
 
-def solve_eckart(xyz, xyz_ref, masses, no_iters=10):
+def solve_eckart(cart, cart_ref, masses, no_iters=10):
     """Iterative exp(-kappa) solution; returns ``(exp(-kappa), kappa)``.
 
     Plain JAX — differentiating this function differentiates *through*
@@ -361,7 +361,7 @@ def solve_eckart(xyz, xyz_ref, masses, no_iters=10):
     is a :func:`jax.lax.fori_loop`, so it is traced once rather than
     unrolled ``no_iters`` times at every derivative order.
     """
-    u, umat = _u_and_umat(xyz, xyz_ref, masses)
+    u, umat = _u_and_umat(cart, cart_ref, masses)
     inv_umat = inv(umat)
 
     def step(_, carry):
@@ -380,7 +380,7 @@ def solve_eckart(xyz, xyz_ref, masses, no_iters=10):
         exp_kappa = expm_pade(-kappa)
         return exp_kappa, kappa, exp_kappa + kappa
 
-    eye = jnp.eye(3, dtype=xyz.dtype)
+    eye = jnp.eye(3, dtype=cart.dtype)
     exp_kappa, kappa, _ = lax.fori_loop(
         0, no_iters, step, (eye, jnp.zeros_like(eye), eye)
     )
@@ -390,21 +390,21 @@ def solve_eckart(xyz, xyz_ref, masses, no_iters=10):
 eckart_kappa_p = Primitive("pyhami_eckart_kappa")
 
 
-def eckart_kappa(xyz, xyz_ref, masses, *, no_iters=10, taylor_order=10, taylor_squaring=4):
+def eckart_kappa(cart, cart_ref, masses, *, no_iters=10, taylor_order=10, taylor_squaring=4):
     """Eckart rotation matrix R with ``xyz @ R.T`` satisfying the Eckart conditions.
 
     Derivatives come from dedicated JVP / Taylor rules (implicit
     differentiation of the Eckart conditions), not from differentiating
-    the iterations.  ``xyz_ref`` and ``masses`` are treated as constants.
+    the iterations.  ``cart_ref`` and ``masses`` are treated as constants.
     """
     return eckart_kappa_p.bind(
-        xyz, xyz_ref, masses,
+        cart, cart_ref, masses,
         no_iters=no_iters, taylor_order=taylor_order, taylor_squaring=taylor_squaring,
     )
 
 
-def _eckart_impl(xyz, xyz_ref, masses, *, no_iters, taylor_order, taylor_squaring):
-    return solve_eckart(xyz, xyz_ref, masses, no_iters)[0]
+def _eckart_impl(cart, cart_ref, masses, *, no_iters, taylor_order, taylor_squaring):
+    return solve_eckart(cart, cart_ref, masses, no_iters)[0]
 
 
 eckart_kappa_p.def_impl(_eckart_impl)
@@ -430,18 +430,18 @@ def _eckart_jvp(primals, tangents, *, no_iters, taylor_order, taylor_squaring):
     derivative order) and is linear in the tangent, so reverse mode
     (``jax.grad``) can transpose it.
     """
-    xyz, xyz_ref, masses = primals
-    dxyz = tangents[0]
-    if type(dxyz) is ad.Zero:
-        dxyz = jnp.zeros_like(xyz)
-    exp_kappa, kappa = solve_eckart(xyz, xyz_ref, masses, no_iters)
-    u, umat = _u_and_umat(xyz, xyz_ref, masses)
-    du = jnp.sum(masses[:, None, None] * xyz_ref[:, :, None] * dxyz[:, None, :], axis=0)
+    cart, cart_ref, masses = primals
+    dcart = tangents[0]
+    if type(dcart) is ad.Zero:
+        dcart = jnp.zeros_like(cart)
+    exp_kappa, kappa = solve_eckart(cart, cart_ref, masses, no_iters)
+    u, umat = _u_and_umat(cart, cart_ref, masses)
+    du = jnp.sum(masses[:, None, None] * cart_ref[:, :, None] * dcart[:, None, :], axis=0)
     inv_umat = inv(umat)
 
     # d exp(-kappa) is linear in dkappa = skew(x): evaluate it once for each
     # basis direction, dexp_basis[i] = d exp(-kappa)[skew(e_i)].
-    eye3 = jnp.eye(3, dtype=xyz.dtype)
+    eye3 = jnp.eye(3, dtype=cart.dtype)
     skew_basis = [_skew(*e) for e in eye3]
     dexp_basis = [
         expm_taylor_squaring([-kappa, -sk], taylor_order, taylor_squaring)[1]
@@ -454,7 +454,7 @@ def _eckart_jvp(primals, tangents, *, no_iters, taylor_order, taylor_squaring):
         return inv_umat @ _vec_upper(dl @ u.T - u @ dl.T)
 
     m = jnp.stack([g(d, sk) for d, sk in zip(dexp_basis, skew_basis)], axis=1)
-    b = inv_umat @ _vec_upper(exp_kappa @ du.T - du @ exp_kappa.T)   # linear in dxyz
+    b = inv_umat @ _vec_upper(exp_kappa @ du.T - du @ exp_kappa.T)   # linear in dcart
     x = jnp.linalg.solve(eye3 - m, b)
     return exp_kappa, x[0] * dexp_basis[0] + x[1] * dexp_basis[1] + x[2] * dexp_basis[2]
 
@@ -462,8 +462,8 @@ def _eckart_jvp(primals, tangents, *, no_iters, taylor_order, taylor_squaring):
 ad.primitive_jvps[eckart_kappa_p] = _eckart_jvp
 
 
-def _eckart_abstract_eval(xyz, xyz_ref, masses, **params):
-    return ShapedArray((3, 3), xyz.dtype)
+def _eckart_abstract_eval(cart, cart_ref, masses, **params):
+    return ShapedArray((3, 3), cart.dtype)
 
 
 eckart_kappa_p.def_abstract_eval(_eckart_abstract_eval)
@@ -492,18 +492,18 @@ batching.primitive_batchers[eckart_kappa_p] = _eckart_batch_rule
 
 
 def _eckart_taylor_rule(primals_in, series_in, *, no_iters, taylor_order, taylor_squaring):
-    xyz, xyz_ref, masses = primals_in
-    dxyz = series_in[0]
-    exp_kappa, kappa = solve_eckart(xyz, xyz_ref, masses, no_iters)
-    u, umat = _u_and_umat(xyz, xyz_ref, masses)
+    cart, cart_ref, masses = primals_in
+    dcart = series_in[0]
+    exp_kappa, kappa = solve_eckart(cart, cart_ref, masses, no_iters)
+    u, umat = _u_and_umat(cart, cart_ref, masses)
     du = [u] + [
-        jnp.sum(masses[:, None, None] * xyz_ref[:, :, None] * elem[:, None, :], axis=0)
-        for elem in dxyz
+        jnp.sum(masses[:, None, None] * cart_ref[:, :, None] * elem[:, None, :], axis=0)
+        for elem in dcart
     ]
     inv_umat = inv(umat)
 
-    dkappa = [kappa] + [None] * len(dxyz)
-    dexp_kappa = [exp_kappa] + [None] * len(dxyz)
+    dkappa = [kappa] + [None] * len(dcart)
+    dexp_kappa = [exp_kappa] + [None] * len(dcart)
     for k in range(1, len(du)):
         rhs = dexp_kappa[0] @ du[k].T - du[k] @ dexp_kappa[0].T
         if k > 1:

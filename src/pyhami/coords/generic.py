@@ -50,6 +50,6 @@ class Cartesian(CoordinateSystem):
         """q (3N,) or (N, 3) → Cartesian (N, 3)."""
         return jnp.reshape(q, (-1, 3))
 
-    def inverse(self, xyz: jax.Array) -> jax.Array:
+    def inverse(self, cart: jax.Array) -> jax.Array:
         """Cartesian (N, 3) → q (3N,)."""
-        return jnp.reshape(xyz, (-1,))
+        return jnp.reshape(cart, (-1,))
