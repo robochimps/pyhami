@@ -565,7 +565,7 @@ PYTHONPATH=src pytest tests/test_structure.py tests/test_fortran_lint.py -v
 The structural tests enforce that every PES/DMS is paired with a coordinate
 system in its own molecule package, that every `CoordinateSystem` implements
 `to_cartesian`, and that all `coords`/`pes`/`dms` packages import cleanly. For
-numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
+numerical changes also run the full suite, `PYTHONPATH=src pytest tests -v`.
 
 ### Useful tips
 
@@ -587,15 +587,17 @@ numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
 
 ## CI checks
 
-The structural and lint tests run on every push and pull request
-(`.github/workflows/test.yml`): `test_structure.py` and `test_fortran_lint.py` — the same ones you run locally above. A PR that adds a
-PES or DMS without the matching `coords/` package (or with a `_coord_system_type`
-that lives in another molecule), or a Fortran source that fails the lint, will
-fail these and cannot be merged.
+The whole test suite runs on every pull request and every push to `main`
+(`.github/workflows/test.yml`, Python 3.12–3.14). This includes the structural
+and lint tests you run locally above: a PR that adds a PES or DMS without the
+matching `coords/` package (or with a `_coord_system_type` that lives in another
+molecule), or a Fortran source that fails the lint, will fail them and cannot be
+merged.
 
 The wheel workflows (`build_wheels_{linux,macos}.yml`) compile the Fortran PESs
-with the full LLVM/flang/Enzyme toolchain and smoke-test the resulting libraries
-by constructing and evaluating each Fortran backend.
+with the full LLVM/flang/Enzyme toolchain, install the wheel into a fresh
+environment and run `tests/test_fortran_vs_jax.py` against it. See
+`.github/workflows/README.md`.
 
 ---
 
@@ -610,9 +612,11 @@ This is the same for every contribution above.
    ```
 2. Implement your changes. Add or update tests and, for new surfaces, an example
    if helpful.
-3. Run the checks locally:
+3. Run the checks locally (the structural and lint tests are fast; the full
+   suite is what CI runs):
    ```bash
    PYTHONPATH=src pytest tests/test_structure.py tests/test_fortran_lint.py -v
+   PYTHONPATH=src pytest tests
    ```
 4. Commit and push your branch, then open a pull request targeting `main`.
    Describe what you added and reference any related issue.

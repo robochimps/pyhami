@@ -52,9 +52,9 @@ values.
 | `test_trainable_linear_coords.py` | 8 | Trainable linear transformations as pytrees: frozen and trainable paths agree bit for bit; only `trainable=True` exposes parameters as leaves; `unflatten` does not call `__init__`; an optax update round-trips; the transformation survives `jit` as an argument. |
 | `test_trainable_transformations.py` | 42 | The trainable-transformation contract for every published transformation (linear: H2S, H2CO; iResNet: H2S, H2CO, HCN): frozen by default and inert under JAX, parameters exposed as leaves when trainable, frozen and trainable agree bit for bit, round trip, optax update. For iResNet: repository pinned to a commit hash, inverse derivatives against finite differences, `save_pretrained`/`from_pretrained` round trip, config validation. Most tests use randomly initialised flows offline; three load the pretrained checkpoints and skip when HuggingFace is unreachable. |
 | `test_dms_frames.py` | 15 | Dipole moment surfaces (H2S Azzam, OCS Owens) in molecule-fixed frames: values on plain and transformed valence coordinates reproduce recorded values; the dipole rotates with the frame; Eckart rotation is non-trivial; the dipole in a frame matches the frame's Cartesians; rebinding to a frame and back; `jit`/`vmap`/`jacobian` in the Eckart frame; frame-unaware surfaces refuse a frame; wrong layouts raise. |
-| `test_fortran_vs_jax.py` | 8 | For H2S, HCN, NH3 and CH3F: energies and gradients of the JAX-native and Fortran/Enzyme surfaces agree on 256 sampled geometries. The gradient check compares JAX autodiff with Enzyme. Skips a molecule whose Fortran library is not built. |
+| `test_fortran_vs_jax.py` | 9 | For H2S, HCN, NH3 and CH3F: energies and gradients of the JAX-native and Fortran/Enzyme surfaces agree on 256 sampled geometries. The gradient check compares JAX autodiff with Enzyme. For HCOOH, which has only a Fortran surface: it loads and gives a finite energy and gradient. Skips a molecule whose Fortran library is not built, unless `PYHAMI_REQUIRE_FORTRAN=1` is set (as in the wheel workflows), in which case that is a failure. |
 
-**Total:** 234 tests.
+**Total:** 235 tests.
 
 `test_frames.py::test_inverse_unchanged` skips for H2CO and H2O2 by design:
 their base coordinate systems have no `inverse()`.

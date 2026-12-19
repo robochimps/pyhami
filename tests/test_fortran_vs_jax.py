@@ -14,7 +14,12 @@ independent derivatives.
 
 A molecule is skipped when its Fortran shared library
 (``src/pyhami/build/libpes_ffi_<mol>_<surface>.{so,dylib}``) has not been built;
-build it with ``bash build_all.sh``.
+build it with ``bash build_all.sh``.  With the environment variable
+``PYHAMI_REQUIRE_FORTRAN=1`` (set by the wheel workflows) a missing library is
+a failure instead.
+
+Surfaces that exist only in Fortran (``FORTRAN_ONLY``) are checked to load and
+return a finite energy and gradient.
 
 Replaces the scripts ``h2s_fortran_vs_python.py``, ``hcn_fortran_vs_python.py``
 and ``nh3_fortran_vs_python.py``, and adds CH3F.  To add a molecule, add an
@@ -27,6 +32,7 @@ Run from the repo root::
 from __future__ import annotations
 
 import importlib
+import os
 from dataclasses import dataclass, field
 
 import jax
@@ -40,6 +46,14 @@ jax.config.update("jax_enable_x64", True)
 
 N_GEOMETRIES = 256
 SEED = 0
+REQUIRE_FORTRAN = os.environ.get("PYHAMI_REQUIRE_FORTRAN") == "1"
+
+
+def _fortran_unavailable(name: str, exc: Exception):
+    msg = f"{name} unavailable: {exc}".splitlines()[0]
+    if REQUIRE_FORTRAN:
+        pytest.fail(msg)
+    pytest.skip(msg)
 
 
 @dataclass(frozen=True)
@@ -131,7 +145,7 @@ def backends(request):
     try:
         pes_fortran = getattr(mod, case.jax_class + "Fortran")(coords)
     except Exception as exc:           # library missing or unloadable
-        pytest.skip(f"{case.jax_class}Fortran unavailable: {exc}".splitlines()[0])
+        _fortran_unavailable(f"{case.jax_class}Fortran", exc)
     return case, pes_jax, pes_fortran, _geometries(case)
 
 
@@ -149,3 +163,31 @@ def test_gradients_agree(backends):
     g_fortran = jax.jit(jax.vmap(jax.grad(pes_fortran)))(q)
     assert np.all(np.isfinite(g_jax))
     np.testing.assert_allclose(np.asarray(g_fortran), np.asarray(g_jax), **case.g_tol)
+
+
+# Surfaces with no JAX-native counterpart: (PES module, class, coordinate
+# module, coordinate class, atoms, geometry).
+FORTRAN_ONLY = {
+    "hcooh": (
+        "pyhami.molecules.hcooh.pes", "TewFortran",
+        "pyhami.molecules.hcooh.coords", "Cartesian",
+        (Atom.C, Atom.H, Atom.O, Atom.O, Atom.H),
+        (0.4135438432, 0.0, 0.0990841188, 1.5052953939, 0.0, 0.0329901771,
+         -0.2152558268, 0.0, 1.1196963142, -0.1216759225, 0.0, -1.1319495094,
+         -1.0819397210, 0.0, -1.0183007056),
+    ),
+}
+
+
+@pytest.mark.parametrize("molecule", sorted(FORTRAN_ONLY))
+def test_fortran_only_surface_evaluates(molecule):
+    pes_mod, pes_cls, coords_mod, coords_cls, atoms, q = FORTRAN_ONLY[molecule]
+    coords = getattr(importlib.import_module(coords_mod), coords_cls)(
+        molecular_masses(list(atoms)))
+    try:
+        pes = getattr(importlib.import_module(pes_mod), pes_cls)(coords)
+    except Exception as exc:           # library missing or unloadable
+        _fortran_unavailable(pes_cls, exc)
+    q = jnp.asarray(q)
+    assert np.isfinite(float(pes(q)))
+    assert np.all(np.isfinite(np.asarray(jax.grad(pes)(q))))
