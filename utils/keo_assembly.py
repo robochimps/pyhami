@@ -252,9 +252,8 @@ def watson_chainrule_T(
 
     Returns
     -------
-    T : (K, K) kinetic-energy matrix (factor 0.5 NOT included — match
-        the convention of the chain-rule route in
-        tests/test_keo_ad_vs_chain_rule.py, where the caller writes ``0.5 * T``).
+    T : (K, K) kinetic-energy matrix (factor 0.5 NOT included — the
+        caller writes ``0.5 * T``).
     """
     psi     = np.asarray(psi,     dtype=float)
     dpsi    = np.asarray(dpsi,    dtype=float)
