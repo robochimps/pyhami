@@ -153,11 +153,15 @@ def train_step(transf, state):
 
 if __name__ == "__main__":
 
-    PMAX = 40
+    # --smoke: tiny basis, grid and run, only to check that the script works
+    SMOKE = "--smoke" in sys.argv
+
+    PMAX = 6 if SMOKE else 40
     NDOF = 3
     PES_BACKEND = "python"   # "python" or "fortran"
     N_LEVELS = 10 # number of target energies 
-    N_EPOCHS = 100
+    N_EPOCHS = 2 if SMOKE else 100
+    N_QUAD = (8, 10) if SMOKE else (30, 40)   # Gauss-Hermite points: stretches, bend
 
     masses = molecular_masses([Atom.S, Atom.H, Atom.H])
     base_coords = xy2.Valence(masses)
@@ -176,8 +180,8 @@ if __name__ == "__main__":
         pes0 = Azzam(base_coords)
 
     # pmax=10, weights=[2,2,1] → 91 basis functions; 15^3=3375 >> 91
-    xi, w = hermgauss(30)
-    xb, wb = hermgauss(40)
+    xi, w = hermgauss(N_QUAD[0])
+    xb, wb = hermgauss(N_QUAD[1])
     grids = np.meshgrid(*([xi] * 2 + [xb]), indexing="ij")
     w = np.prod(np.meshgrid(*([w] * 2 + [wb]), indexing="ij"), axis=0).flatten()
 
@@ -217,5 +221,6 @@ if __name__ == "__main__":
             energies = np.asarray(levels(transf))
             print(f"epoch: {epoch}, loss: {value}")
 
+    energies = np.asarray(levels(transf))
     print(f"Final energies:")
     print(f"epoch: {epoch}, ZPE: {energies[0]}, relative energies: {energies[1:]-energies[0]}")
