@@ -33,6 +33,9 @@ These are internal helpers; the public interface is :mod:`pyhami.core.frames`.
 """
 from __future__ import annotations
 
+import inspect
+import math
+
 import jax
 import jax.numpy as jnp
 from jax import lax
@@ -46,6 +49,45 @@ except ImportError:  # pragma: no cover
     from jax._src.core import ShapedArray
 
 jax.config.update("jax_enable_x64", True)
+
+# ---------------------------------------------------------------------------
+# Series convention of jet rules
+#
+# The Taylor rules below are written, as in vibrojet, for series of
+# derivatives: term k of an input or output series is the k-th derivative
+# f^(k) along the expansion direction.  Newer JAX versions (those whose
+# ``jet`` accepts ``factorial_scaled``) instead pass and expect Taylor
+# coefficients f^(k) / k!.  ``_derivative_rule`` converts at the boundary, so
+# the rules work with both.
+# ---------------------------------------------------------------------------
+
+_RULES_USE_TAYLOR_COEFFICIENTS = "factorial_scaled" in inspect.signature(jet.jet).parameters
+
+
+def _scale_terms(terms, power):
+    """Multiply term k (k = 1, 2, ...) of one series by (k!)**power."""
+    if terms is jet.zero_series:
+        return terms
+    return [t if t is jet.zero_term else t * float(math.factorial(k)) ** power
+            for k, t in enumerate(terms, start=1)]
+
+
+def _derivative_rule(rule, multiple_results=False):
+    """Adapt a rule written for derivatives to the series convention of this JAX."""
+    if not _RULES_USE_TAYLOR_COEFFICIENTS:
+        return rule
+
+    def wrapped(primals_in, series_in, **params):
+        series_in = [_scale_terms(s, 1) for s in series_in]
+        primal_out, series_out = rule(primals_in, series_in, **params)
+        if multiple_results:
+            series_out = type(series_out)(_scale_terms(s, -1) for s in series_out)
+        else:
+            series_out = _scale_terms(series_out, -1)
+        return primal_out, series_out
+
+    return wrapped
+
 
 #: Default settings of the exp(-kappa) Eckart solver (vibrojet defaults).
 ECKART_DEFAULTS = {"no_iters": 10, "taylor_order": 10, "taylor_squaring": 4}
@@ -122,7 +164,7 @@ def _inv_taylor_rule(primals_in, series_in):
     return primal_out, series_out
 
 
-jet.jet_rules[inv_p] = _inv_taylor_rule
+jet.jet_rules[inv_p] = _derivative_rule(_inv_taylor_rule)
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +264,7 @@ def _eigh_taylor_rule(primals_in, series_in):
     return (e_primal_out, v_primal_out), (e_series_out, v_series_out)
 
 
-jet.jet_rules[eigh_p] = _eigh_taylor_rule
+jet.jet_rules[eigh_p] = _derivative_rule(_eigh_taylor_rule, multiple_results=True)
 
 
 # ---------------------------------------------------------------------------
@@ -485,4 +527,4 @@ def _eckart_taylor_rule(primals_in, series_in, *, no_iters, taylor_order, taylor
     return primal_out, series_out
 
 
-jet.jet_rules[eckart_kappa_p] = _eckart_taylor_rule
+jet.jet_rules[eckart_kappa_p] = _derivative_rule(_eckart_taylor_rule)
