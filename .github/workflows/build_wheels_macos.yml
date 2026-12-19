@@ -19,7 +19,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install LLVM + Flang + Enzyme
         run: |
@@ -50,7 +50,8 @@ jobs:
           path: wheelhouse/*.whl
 
   # Job 2: Test the wheel
-  # Download the artifact, install into a fresh venv, run basic imports
+  # Download the artifact, install into a fresh venv, compare the Fortran
+  # PESs with their JAX versions
   test:
     name: Test wheel (macOS arm64)
     needs: build
@@ -60,7 +61,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Download wheel artifact
         uses: actions/download-artifact@v4
@@ -74,12 +75,20 @@ jobs:
           source test_env/bin/activate
           pip install wheelhouse/*.whl
 
-      - name: Basic import checks
+      # The tests come from the checkout; pyhami itself is imported from the
+      # installed wheel (the repository root has no pyhami/ package).
+      # PYHAMI_REQUIRE_FORTRAN=1 turns a missing library into a failure.
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Fortran PESs agree with JAX (energies and gradients)
+        env:
+          PYHAMI_REQUIRE_FORTRAN: "1"
         run: |
           source test_env/bin/activate
-          python -c "from pyhami.molecules.hcn.pes import VanMourikFortran; print('HCN ok')"
-          python -c "from pyhami.molecules.h2s.pes import Azzam;      print('H2S ok')"
-          python -c "from pyhami.molecules.nh3.pes import Polyansky;     print('NH3 ok')"
+          pip install pytest
+          cd repo && python -m pytest tests/test_fortran_vs_jax.py -v --tb=short
 
   # Job 3: Publish to TestPyPI
   # Runs only on version tags (v*). Uses OIDC trusted publishing — no API

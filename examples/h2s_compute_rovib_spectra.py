@@ -65,8 +65,13 @@ from utils.symtop import rotational_matrix_elements
 
 
 if __name__ == "__main__":
-    J     = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    FRAME = sys.argv[2].lower() if len(sys.argv) > 2 else "eckart"
+    # --smoke: tiny basis and grid, only to check that the script works
+    SMOKE = "--smoke" in sys.argv
+    args  = [a for a in sys.argv[1:] if a != "--smoke"]
+    J     = int(args[0]) if len(args) > 0 else 1
+    FRAME = args[1].lower() if len(args) > 1 else "eckart"
+    PMAX   = 4 if SMOKE else 15
+    N_QUAD = (8, 10) if SMOKE else (20, 40)   # Gauss-Hermite points: stretches, bend
 
     # ── Molecular setup ───────────────────────────────────────────────────────
     masses      = molecular_masses([Atom.S, Atom.H, Atom.H])
@@ -108,13 +113,13 @@ if __name__ == "__main__":
     batch_grad_det_gvib = jax.jit(jax.vmap(jax.grad(_det_gvib)))
 
     # ── Grid and vibrational basis (identical to the J = 0 script) ────────────
-    xi, w  = hermgauss(20)
-    xb, wb = hermgauss(40)
+    xi, w  = hermgauss(N_QUAD[0])
+    xb, wb = hermgauss(N_QUAD[1])
     grids  = np.meshgrid(*([xi] * 2 + [xb]), indexing="ij")
     w_3d   = np.prod(np.meshgrid(*([w] * 2 + [wb]), indexing="ij"), axis=0).flatten()
     x      = np.stack(grids, axis=-1).reshape(-1, 3)
 
-    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=15)
+    psi, dpsi, _ = hermite_basis(x, weights=[2, 2, 1], pmax=PMAX)
     n_vib = psi.shape[1]
 
     # Flat (Lebesgue) measure: GH weights absorb exp(-||x||²), multiply back
@@ -191,4 +196,5 @@ if __name__ == "__main__":
     for n, (E, (k, tau)) in enumerate(zip(evals[:20], labels)):
         print(f"  {n:3d}  {E - E0:10.4f}   {k:3d}  {tau:3d}")
 
-    np.save(f"h2s_rovib_energies_J{J}_{FRAME}.npy", evals)
+    if not SMOKE:
+        np.save(f"h2s_rovib_energies_J{J}_{FRAME}.npy", evals)

@@ -24,6 +24,8 @@ on:
   pull_request:
     paths:
       - "src/pyhami/**/pes/**"
+      - "src/pyhami/core/**"
+      - "tests/test_fortran_vs_jax.py"
       - "bridge/**"
       - "build_all.sh"
       - "build_one.sh"
@@ -44,13 +46,16 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       # Install nix 
       - name: Install nix
         uses: cachix/install-nix-action@v27
         with:
-          nix_path: nixpkgs=channel:nixos-unstable
+          # nixpkgs pinned to one commit, so LLVM, flang and Enzyme (which must
+          # match its LLVM) only change when this line changes.
+          # nixos-unstable as of 2026-12-16 (Enzyme 0.0.312).
+          nix_path: nixpkgs=https://github.com/NixOS/nixpkgs/archive/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6.tar.gz
 
       # Install Python build tools
       - name: Install Python build tools
@@ -181,7 +186,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Download wheel artifact
         uses: actions/download-artifact@v4
@@ -195,55 +200,20 @@ jobs:
           source test_env/bin/activate
           pip install wheelhouse/*.whl
 
-      # Construct each Fortran backend (this loads its libpes_ffi_<mol>_<surface> via the
-      # XLA FFI) and evaluate it — verifies Part B is present and works.
-      - name: Smoke-test Fortran backends (FFI libraries load + evaluate)
+      # The tests come from the checkout; pyhami itself is imported from the
+      # installed wheel (the repository root has no pyhami/ package).
+      # PYHAMI_REQUIRE_FORTRAN=1 turns a missing library into a failure.
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Fortran PESs agree with JAX (energies and gradients)
+        env:
+          PYHAMI_REQUIRE_FORTRAN: "1"
         run: |
           source test_env/bin/activate
-          python -c "
-          import jax.numpy as jnp
-          from pyhami.masses import molecular_masses, Atom
-          from pyhami.coords import xy2
-          from pyhami.molecules.h2s.pes import AzzamFortran
-          pes = AzzamFortran(xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H])))
-          print('H2S Fortran:', float(pes(jnp.array([1.336, 1.336, 1.61]))))
-          "
-          python -c "
-          import jax.numpy as jnp
-          from pyhami.masses import molecular_masses, Atom
-          from pyhami.coords import xyz
-          from pyhami.molecules.hcn.pes import VanMourikFortran
-          pes = VanMourikFortran(xyz.Jacobi(molecular_masses([Atom.H, Atom.C, Atom.N])))
-          print('HCN Fortran:', float(pes(jnp.array([1.153, 1.69, 0.0]))))
-          "
-          python -c "
-          import jax.numpy as jnp
-          from pyhami.masses import molecular_masses, Atom
-          from pyhami.coords import xy3
-          from pyhami.molecules.nh3.pes import PolyanskyFortran
-          pes = PolyanskyFortran(xy3.ValenceUmbrella(molecular_masses([Atom.N, Atom.H, Atom.H, Atom.H])))
-          print('NH3 Fortran:', float(pes(jnp.array([1.012, 1.012, 1.012, 0.0, 0.0, 0.0]))))
-          "
-          python -c "
-          import jax.numpy as jnp
-          from pyhami.masses import molecular_masses, Atom
-          from pyhami.coords import zxy3
-          from pyhami.molecules.ch3f.pes import OwensFortran
-          pes = OwensFortran(zxy3.ValenceSymTau(molecular_masses([Atom.C, Atom.H, Atom.H, Atom.H, Atom.F])))
-          q = jnp.array([1.381267, 1.086928, 1.086928, 1.086928, 1.89846, 1.89846, 1.89846, 0.0, 0.0])
-          print('CH3F Fortran:', float(pes(q)))
-          "
-          python -c "
-          import jax.numpy as jnp
-          from pyhami.masses import molecular_masses, Atom
-          from pyhami.molecules.hcooh.coords import Cartesian
-          from pyhami.molecules.hcooh.pes import TewFortran
-          pes = TewFortran(Cartesian(molecular_masses([Atom.C, Atom.H, Atom.O, Atom.O, Atom.H])))
-          q = jnp.array([0.4135438432, 0.0, 0.0990841188, 1.5052953939, 0.0, 0.0329901771,
-                         -0.2152558268, 0.0, 1.1196963142, -0.1216759225, 0.0, -1.1319495094,
-                         -1.0819397210, 0.0, -1.0183007056])
-          print('HCOOH Fortran:', float(pes(q)))
-          "
+          pip install pytest
+          cd repo && python -m pytest tests/test_fortran_vs_jax.py -v --tb=short
 
   # Job 3: Publish to TestPyPI
   # Runs only on version tags (v*). Uses OIDC trusted publishing — no API

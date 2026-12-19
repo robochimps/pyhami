@@ -19,8 +19,8 @@ libraries produced by ``build_all.sh`` for the current platform.
 
 Run::
 
-    python tests/perf_pes_fortran_vs_jax.py
-    python tests/perf_pes_fortran_vs_jax.py --molecules h2s nh3 --batch 10000
+    python benchmarks/performance/perf_pes_fortran_vs_jax.py
+    python benchmarks/performance/perf_pes_fortran_vs_jax.py --molecules h2s nh3 --batch 10000
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 MOLECULES = ("h2s", "hcn", "nh3", "ch3f")

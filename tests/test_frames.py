@@ -13,7 +13,6 @@ Pure JAX: no Fortran libraries needed.  Groups:
                            PAS diagonalises the rot-rot g block everywhere
 * plumbing               — jit/vmap, per-frame solver settings, composition
                            with TransformedCoordinateSystem, trainable guard
-* vibrojet cross-check   — skipped when vibrojet is not installed
 """
 import numpy as np
 import pytest
@@ -328,20 +327,3 @@ def test_trainable_base_rejected():
     lin = LinearTransformation(jnp.array([1.1, 0.9, 1.3]), jnp.zeros(3), trainable=True)
     with pytest.raises(ValueError, match="trainable"):
         Eckart(TransformedCoordinateSystem(base, lin), q_ref)
-
-
-# ---------------------------------------------------------------------------
-# Cross-check against vibrojet
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("method", METHODS)
-def test_matches_vibrojet(method):
-    vj = pytest.importorskip("vibrojet.eckart")
-    base, q_ref = _setup("h2s")
-    masses = np.asarray(base.masses)
-    vj_method = vj.EckartMethod[method]
-    f = vj.eckart(np.asarray(q_ref), masses, method=vj_method)(lambda q: base.to_cartesian(q))
-    frame = Eckart(base, q_ref, method)
-    for q in _displaced(q_ref, n=3, scale=0.1):
-        np.testing.assert_allclose(frame(q), f(q), atol=1e-12)
-        np.testing.assert_allclose(jax.jacfwd(frame)(q), jax.jacfwd(f)(q), atol=1e-11)

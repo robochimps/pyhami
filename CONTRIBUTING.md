@@ -295,8 +295,8 @@ Steps:
    keep in JAX (e.g. NH₃'s MORBID→valence-angle conversion).
 
 A Fortran wrapper should be a drop-in replacement for the pure-JAX version
-(identical interface and units). Where both exist, add a
-`tests/<molecule>_fortran_vs_python.py` consistency check (see existing ones).
+(identical interface and units). Where both exist, add an
+entry for the molecule to `CASES` in `tests/test_fortran_vs_jax.py`.
 If the Enzyme pass fails in `build_all.sh`, an unsupported construct is almost
 certainly still on the active path — see the list above.
 
@@ -559,13 +559,13 @@ llvmPackages.llvm llvmPackages.clang --run 'bash build_all.sh'` — see
 ### Both paths — run the structural + lint suite
 
 ```bash
-PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
+PYTHONPATH=src pytest tests/test_structure.py tests/test_fortran_lint.py -v
 ```
 
 The structural tests enforce that every PES/DMS is paired with a coordinate
 system in its own molecule package, that every `CoordinateSystem` implements
 `to_cartesian`, and that all `coords`/`pes`/`dms` packages import cleanly. For
-numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
+numerical changes also run the full suite, `PYTHONPATH=src pytest tests -v`.
 
 ### Useful tips
 
@@ -579,24 +579,25 @@ numerical changes also run `PYTHONPATH=src pytest tests/test_sanity.py -v`.
   `Fortran` suffix.
 - **Keep `__call__` pure JAX** (no value-dependent Python control flow, no NumPy)
   so `jit`/`grad`/`vmap` work through it.
-- **If both backends exist**, add a `tests/<mol>_fortran_vs_python.py` check that
-  the Fortran and pure-JAX surfaces agree (energy and gradient) at sample
-  geometries.
+- **If both backends exist**, add the molecule to `CASES` in
+  `tests/test_fortran_vs_jax.py`, which checks that the Fortran and pure-JAX
+  surfaces agree (energy and gradient) at sample geometries.
 - **Add a regression test** with any bug fix, and a runnable `examples/` script
   for a new surface where it helps.
 
 ## CI checks
 
-The structural and lint tests run on every push and pull request
-(`.github/workflows/test.yml`): `keo_pes_binding.py`, `keo_dms_binding.py`, and
-`test_fortran_lint.py` — the same ones you run locally above. A PR that adds a
-PES or DMS without the matching `coords/` package (or with a `_coord_system_type`
-that lives in another molecule), or a Fortran source that fails the lint, will
-fail these and cannot be merged.
+The whole test suite runs on every pull request and every push to `main`
+(`.github/workflows/test.yml`, Python 3.12–3.14). This includes the structural
+and lint tests you run locally above: a PR that adds a PES or DMS without the
+matching `coords/` package (or with a `_coord_system_type` that lives in another
+molecule), or a Fortran source that fails the lint, will fail them and cannot be
+merged.
 
 The wheel workflows (`build_wheels_{linux,macos}.yml`) compile the Fortran PESs
-with the full LLVM/flang/Enzyme toolchain and smoke-test the resulting libraries
-by constructing and evaluating each Fortran backend.
+with the full LLVM/flang/Enzyme toolchain, install the wheel into a fresh
+environment and run `tests/test_fortran_vs_jax.py` against it. See
+`.github/workflows/README.md`.
 
 ---
 
@@ -611,9 +612,11 @@ This is the same for every contribution above.
    ```
 2. Implement your changes. Add or update tests and, for new surfaces, an example
    if helpful.
-3. Run the checks locally:
+3. Run the checks locally (the structural and lint tests are fast; the full
+   suite is what CI runs):
    ```bash
-   PYTHONPATH=src pytest tests/keo_pes_binding.py tests/keo_dms_binding.py tests/test_fortran_lint.py -v
+   PYTHONPATH=src pytest tests/test_structure.py tests/test_fortran_lint.py -v
+   PYTHONPATH=src pytest tests
    ```
 4. Commit and push your branch, then open a pull request targeting `main`.
    Describe what you added and reference any related issue.

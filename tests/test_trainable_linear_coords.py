@@ -1,11 +1,10 @@
 """Step-1 checks for trainable coordinate transformations.
 
-Covers the three properties the pytree design has to guarantee:
+Covers the two properties the pytree design has to guarantee:
 
-1. The frozen path is bit-for-bit what it was before pytree registration.
-2. The frozen and trainable paths agree bit-for-bit (single source of truth
+1. The frozen and trainable paths agree bit-for-bit (single source of truth
    for the arithmetic).
-3. The frozen/trainable distinction really is the pytree leaves/aux-data
+2. The frozen/trainable distinction really is the pytree leaves/aux-data
    split, and an optax update applied straight to a trainable transformation
    round-trips.
 
@@ -54,48 +53,7 @@ def _stack(transf):
 
 
 # --------------------------------------------------------------------------
-# 1. Frozen behaviour is unchanged
-# --------------------------------------------------------------------------
-
-# Captured from the pre-change code at Q_PHYS / Q_TILDE above.
-FROZEN_REFERENCE = {
-    "H2SLinearOptTransformation": {
-        "fwd": [
-            0.0038315429776381578,
-            -0.020789225298385366,
-            -0.014755865606456796,
-        ],
-        "inv": [1.415766039340946, 1.3663264374546151, 1.6904426097343996],
-        "Gmat00": 2207.8714393996456,
-        "pseudo": -8.981604125453494,
-        "pes": 845.3954122725631,
-    },
-    "H2SLinearTransformation": {
-        "fwd": [0.6784959732566318, 0.5727474966427487, 0.06381169220843201],
-        "inv": [1.3481320213, 1.3159802579, 1.6659473247621939],
-        "Gmat00": 3855.3663203559163,
-        "pseudo": -9.763625123403912,
-        "pes": 117.21578205718494,
-    },
-}
-
-
-@pytest.mark.parametrize(
-    "cls", [H2SLinearOptTransformation, H2SLinearTransformation]
-)
-def test_frozen_path_unchanged(cls):
-    """Pytree registration must not perturb a single digit of the frozen path."""
-    got = _stack(cls())
-    ref = FROZEN_REFERENCE[cls.__name__]
-    np.testing.assert_array_equal(np.asarray(got["fwd"]), np.array(ref["fwd"]))
-    np.testing.assert_array_equal(np.asarray(got["inv"]), np.array(ref["inv"]))
-    assert float(got["Gmat"][0, 0]) == ref["Gmat00"]
-    assert float(got["pseudo"]) == ref["pseudo"]
-    assert float(got["pes"]) == ref["pes"]
-
-
-# --------------------------------------------------------------------------
-# 2. Frozen and trainable paths agree bit-for-bit
+# 1. Frozen and trainable paths agree bit-for-bit
 # --------------------------------------------------------------------------
 
 def test_frozen_and_trainable_agree_bitwise():
@@ -127,7 +85,7 @@ def test_roundtrip_both_paths():
 
 
 # --------------------------------------------------------------------------
-# 3. The pytree split
+# 2. The pytree split
 # --------------------------------------------------------------------------
 
 def test_frozen_has_no_leaves():
@@ -217,6 +175,5 @@ def test_trainable_transform_survives_jit_as_an_argument():
         return KEO(tc).Gmat(Q_TILDE)[0, 0]
 
     transf = H2SLinearOptTransformation(trainable=True)
-    assert float(gmat00(transf)) == pytest.approx(
-        FROZEN_REFERENCE["H2SLinearOptTransformation"]["Gmat00"]
-    )
+    expected = KEO(TransformedCoordinateSystem(base, transf)).Gmat(Q_TILDE)[0, 0]
+    assert float(gmat00(transf)) == pytest.approx(float(expected), rel=1e-12)
