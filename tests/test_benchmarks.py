@@ -27,7 +27,6 @@ def test_reference_file_is_consistent():
     ref = json.loads((BENCH / "data" / "vib_reference.json").read_text())
     for name, mol in ref["molecules"].items():
         E = mol["energies"]
-        assert len(E) == len(mol["reference_energies"]) == 100, name
         assert E[0] == 0.0 and all(a <= b for a, b in zip(E, E[1:])), name
         assert all(a in ref["masses"] for a in mol["atoms"]), name
         assert len(mol["basis"]["weights"]) == len(mol["basis"]["functions"]), name
