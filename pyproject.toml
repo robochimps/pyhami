@@ -7,7 +7,7 @@ name = "pyhami"
 version = "0.0.6"
 description = "A python package for differentiable molecular kinetic and potential energy operators"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.12"
 license = { file = "LICENSE.txt" }
 authors = [
   { name = "Yahya Saleh", email = "yahya.saleh@robochimps.com" },
@@ -31,45 +31,3 @@ pyhami = [
   "molecules/**/params/**/*",
   "molecules/**/params/*",
 ]
-
-# ── cibuildwheel ─────────────────────────────────────────────────────────────
-# Run with:  python -m cibuildwheel --platform macos
-# Or via GitHub Actions (see .github/workflows/build_wheels_macos.yml).
-#
-# LLVM_BIN, FLANG_BIN, ENZYME_SO, FORTRAN_RT must be set before cibuildwheel
-# is invoked — the GitHub Actions workflow does this via brew --prefix.
-#
-# iResNet coordinate transformations: the architecture is the flax module in
-# pyhami/core/flax_iresnet.py; config.json + flax_model.msgpack are downloaded
-# from HuggingFace at runtime (no code is downloaded).
-
-[tool.cibuildwheel]
-# Build for Python 3.11, 3.12, 3.13.  Each produces one wheel per platform
-# because get_tag() returns py3-none-<plat> — cibuildwheel deduplicates them.
-build = "cp311-* cp312-* cp313-*"
-
-# musl-based Linux (Alpine) is unsupported — Enzyme is not available there.
-skip = "*-musllinux*"
-
-# Pass the tool-path env vars into the isolated build environment.
-# cibuildwheel sets these from the outer shell environment on macOS
-# (no container isolation), so exporting them in the workflow is enough.
-environment = { LLVM_BIN = "$LLVM_BIN", FLANG_BIN = "$FLANG_BIN", ENZYME_SO = "$ENZYME_SO", FORTRAN_RT = "$FORTRAN_RT" }
-
-# Run the test suite after each wheel is built.
-test-requires = ["pytest"]
-test-command = "pytest {project}/tests -x -q"
-
-[tool.cibuildwheel.macos]
-# Build native arm64 wheels (the machine you have now).
-# Add "x86_64" here once you have access to an Intel runner.
-archs = ["arm64"]
-
-[tool.cibuildwheel.linux]
-# Disabled until a manylinux image with LLVM+Enzyme is available.
-# Override by setting CIBW_BUILD on the command line when ready.
-build = ""
-
-[tool.cibuildwheel.windows]
-# Disabled — Enzyme does not support Windows yet.
-build = ""
