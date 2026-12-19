@@ -1,7 +1,8 @@
 name: Tests
 
-# Run on every push and on every pull request targeting main.
-# No Fortran compilation needed — pure Python/JAX only.
+# Runs the whole test suite (tests/) on every pull request and every push to
+# main, from the source checkout.  No Fortran compilation: the tests that need
+# the compiled Fortran libraries skip themselves; the wheel workflows run them.
 
 on:
   push:
@@ -12,11 +13,12 @@ jobs:
   test:
     name: pytest (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
@@ -26,10 +28,20 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # Dependencies are read from pyproject.toml so this list cannot drift.
       - name: Install dependencies
         run: |
-          pip install jax jaxlib numpy flax optax huggingface_hub pytest
+          python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > requirements-ci.txt
+          pip install -r requirements-ci.txt pytest
 
-      - name: Run structural + lint tests
+      # iResNet weights used by tests, examples and benchmarks.  The key changes
+      # when a pinned HuggingFace revision in a molecule's iresnet.py changes.
+      - name: Cache HuggingFace downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('src/pyhami/molecules/*/coords/iresnet.py') }}
+
+      - name: Run tests
         run: |
-          PYTHONPATH=src pytest tests/test_structure.py tests/test_fortran_lint.py -v --tb=short
+          PYTHONPATH=src pytest tests -v --tb=short
