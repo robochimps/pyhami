@@ -1,13 +1,16 @@
 """Dipole moment surfaces bound to rotated molecule-fixed frames.
 
 A dipole is a vector, so its components depend on the molecule-fixed axes.
-The JAX-native surfaces (H2S Azzam, OCS Owens) build their axes from the
-Cartesian geometry of the bound coordinate system, so binding them to a
-:class:`~pyhami.core.frames.Frame` must return the dipole in that frame.
+Every dipole surface returns its dipole in the default frame of its declared
+coordinate system class; when it is bound to a
+:class:`~pyhami.core.frames.Frame`, :class:`~pyhami.core.dms.DipoleSurface`
+rotates the result into that frame.
 
 Groups:
 
-* regression   — surfaces bound to plain ``Valence`` (and a transformed
+* regression   — values in the default frame and in all alternative frames
+                 match tests/data/dms_frames_reference.json; surfaces bound
+                 to plain ``Valence`` (and a transformed
                  ``Valence``) reproduce values recorded before frame support
                  was added, to machine precision
 * covariance   — in a frame, mu_frame(q) = R(q) mu_base(q), with R the
@@ -15,11 +18,17 @@ Groups:
                  rotation is non-trivial away from the reference geometry
 * composition  — TransformedCoordinateSystem(Frame(Valence), transf),
                  rebind, jit / vmap / jacobian
-* guards       — frame-unaware dipole surfaces refuse a frame, a PES accepts
-                 one unchanged, wrong layouts still raise TypeError
+* any DMS      — a surface that never looks at the Cartesian geometry (like
+                 a Fortran one) is rotated as well, also in nested frames,
+                 and exactly once when a subclass delegates to super()
+* guards       — a DMS must declare its coordinate system class, a PES
+                 accepts a frame unchanged, wrong layouts still raise TypeError
 
 Pure JAX: no Fortran libraries needed.
 """
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 import jax
@@ -106,6 +115,39 @@ def test_owens_valence_unchanged():
     np.testing.assert_allclose(mu, OCS_MU_OLD, rtol=0, atol=1e-15)
 
 
+_REFERENCE = Path(__file__).parent / "data" / "dms_frames_reference.json"
+
+
+def _reference_dms(case, ref):
+    """Rebuild the DMS of one case of ``dms_frames_reference.json``."""
+    cls, factory = {"h2s": (Azzam, _h2s), "ocs": (Owens, _ocs)}[case["molecule"]]
+    base = factory()
+    frame = case["frame"]
+    if frame == "default":
+        return cls(base)
+    if frame == "pas":
+        return cls(PAS(base, ref))
+    method, _, transf = frame.removeprefix("eckart-").partition("+")
+    cs = Eckart(base, ref, EckartMethod(method))
+    if transf == "linear_opt":
+        cs = TransformedCoordinateSystem(cs, H2SLinearOptTransformation())
+    return cls(cs)
+
+
+def test_frames_reproduce_recorded_values():
+    """Dipoles and Jacobians in all frames match values recorded before the
+    frame rotation was moved into DipoleSurface (tests/data, commit 7beeb72)."""
+    data = json.loads(_REFERENCE.read_text())
+    for name, case in data["cases"].items():
+        ref = jnp.asarray(data["reference_geometry"][case["molecule"]])
+        dms = _reference_dms(case, ref)
+        q = jnp.asarray(case["q"])
+        np.testing.assert_allclose(jax.vmap(dms)(q), case["mu"], rtol=0, atol=1e-13,
+                                   err_msg=name)
+        np.testing.assert_allclose(jax.vmap(jax.jacobian(dms))(q), case["jacobian"],
+                                   rtol=0, atol=1e-12, err_msg=name)
+
+
 def test_azzam_transformed_valence_unchanged():
     tc = TransformedCoordinateSystem(_h2s(), H2SLinearOptTransformation())
     mu = jax.vmap(Azzam(tc))(H2S_QT)
@@ -190,7 +232,9 @@ def test_rebind_to_frame_and_back():
     q = _displaced(H2S_REF, n=1, scale=0.1, seed=7)[0]
     np.testing.assert_allclose(dms.rebind(frame)(q), Azzam(frame)(q), rtol=0, atol=ATOL)
     np.testing.assert_allclose(dms.rebind(frame).rebind(base)(q), dms(q), rtol=0, atol=0)
-    assert dms._physical_system is base            # original left untouched
+    mu_before = dms(q)
+    dms.rebind(frame)
+    np.testing.assert_allclose(dms(q), mu_before, rtol=0, atol=0)   # original untouched
 
 
 def test_jit_vmap_jacobian_in_eckart_frame():
@@ -208,25 +252,108 @@ def test_jit_vmap_jacobian_in_eckart_frame():
 
 
 # ---------------------------------------------------------------------------
-# Guards
+# Any DMS is rotated, whether or not it looks at the Cartesian geometry
 # ---------------------------------------------------------------------------
 
-class _FixedFrameDMS(DipoleSurface):
-    """A dipole surface that ignores the Cartesian geometry (like an FFI one)."""
+class _FixedAxesDMS(DipoleSurface):
+    """Returns components from q alone, never touching Cartesians (like FFI)."""
 
     _coord_system_type = xy2.Valence
 
     def __call__(self, q):
-        return jnp.array([q[0], 0.0, 0.0])
+        return jnp.array([q[0] * q[2], 0.0, q[1] - q[0]])
 
 
-def test_frame_unaware_dipole_refuses_frame():
+class _ScaledFixedAxesDMS(_FixedAxesDMS):
+    """Delegates to super().__call__, as a unit-converting Fortran wrapper does."""
+
+    def __call__(self, q):
+        return 2.0 * super().__call__(q)
+
+
+def _rotation(frame, base, q):
+    return frame.rotation_matrix(base(q))
+
+
+def test_fixed_axes_dms_is_rotated():
+    base, frames = _frames("h2s-azzam")
+    dms_base = _FixedAxesDMS(base)
+    for label, frame in frames.items():
+        dms_frame = _FixedAxesDMS(frame)
+        for q in _displaced(H2S_REF):
+            np.testing.assert_allclose(dms_frame(q), _rotation(frame, base, q) @ dms_base(q),
+                                       rtol=0, atol=ATOL, err_msg=label)
+
+
+def test_fixed_axes_dms_rebind_and_transform():
     base = _h2s()
-    _FixedFrameDMS(base)                                   # plain base still fine
-    with pytest.raises(TypeError, match="fixed frame"):
-        _FixedFrameDMS(Eckart(base, H2S_REF))
-    with pytest.raises(TypeError, match="fixed frame"):
-        _FixedFrameDMS(base).rebind(Eckart(base, H2S_REF))
+    frame = Eckart(base, H2S_REF)
+    transf = H2SLinearOptTransformation()
+    dms = _FixedAxesDMS(base).rebind(TransformedCoordinateSystem(frame, transf))
+    for qt in H2S_QT:
+        q = transf.inverse(qt)
+        np.testing.assert_allclose(dms(qt), _rotation(frame, base, q) @ _FixedAxesDMS(base)(q),
+                                   rtol=0, atol=ATOL)
+
+
+def test_rotation_applied_once_with_super_call():
+    base = _h2s()
+    frame = Eckart(base, H2S_REF)
+    for q in _displaced(H2S_REF):
+        np.testing.assert_allclose(_ScaledFixedAxesDMS(frame)(q), 2.0 * _FixedAxesDMS(frame)(q),
+                                   rtol=0, atol=ATOL)
+
+
+def test_nested_frames():
+    """PAS(Eckart(base)): rotations compose; the dipole follows the outer frame."""
+    base = _h2s()
+    inner = Eckart(base, H2S_REF)
+    outer = PAS(inner, H2S_REF)
+    q = _displaced(H2S_REF, n=1, scale=0.08, seed=5)[0]
+    r_inner = inner.rotation_matrix(base(q))
+    r_outer = outer.rotation_matrix(inner(q))
+    expected = r_outer @ r_inner @ Azzam(base)(q)
+    np.testing.assert_allclose(Azzam(outer)(q), expected, rtol=0, atol=ATOL)
+    np.testing.assert_allclose(_FixedAxesDMS(outer)(q),
+                               r_outer @ r_inner @ _FixedAxesDMS(base)(q), rtol=0, atol=ATOL)
+
+
+def test_fixed_axes_dms_jacobian_in_frame():
+    frame = Eckart(_h2s(), H2S_REF)
+    dms = _FixedAxesDMS(frame)
+    q = _displaced(H2S_REF, n=1, scale=0.05, seed=13)[0]
+    jac = jax.jacobian(dms)(q)
+    h = 1e-5
+    fd = jnp.stack([(dms(q + h * e) - dms(q - h * e)) / (2 * h) for e in jnp.eye(3)], axis=1)
+    np.testing.assert_allclose(jac, fd, rtol=0, atol=1e-7)
+
+
+# ---------------------------------------------------------------------------
+# Guards
+# ---------------------------------------------------------------------------
+
+class _UndeclaredDMS(DipoleSurface):
+    def __call__(self, q):
+        return jnp.zeros(3)
+
+
+class _TwoComponentDMS(_FixedAxesDMS):
+    n_components = 2
+
+    def __call__(self, q):
+        return jnp.array([q[0], q[1]])
+
+
+def test_dms_must_declare_coord_system_type():
+    with pytest.raises(TypeError, match="_coord_system_type"):
+        _UndeclaredDMS(_h2s())
+
+
+def test_partial_dipole_refuses_frame():
+    base = _h2s()
+    _TwoComponentDMS(base)                                 # plain base still fine
+    with pytest.raises(TypeError, match="3-component"):
+        _TwoComponentDMS(Eckart(base, H2S_REF))
 
 
 def test_pes_accepts_frame_unchanged():
