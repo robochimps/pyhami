@@ -21,6 +21,14 @@ machinery:
        surf = ConcreteSurface(transf_coords)
        y = surf(q_tilde)   # q_tilde → q_physical → raw __call__ internally
 
+3. **Transparent frame support** — if the coordinate system uses an
+   alternative body-fixed frame (:class:`~pyhami.core.frames.Frame`, e.g.
+   ``Eckart(base, q_ref)``), the raw ``__call__`` still sees only the
+   internal coordinates of the declared coordinate system.  After it
+   returns, :meth:`_postprocess` is applied to the result.  It does nothing
+   for a scalar surface such as a PES; a dipole surface rotates its vector
+   into the frame (:class:`~pyhami.core.dms.DipoleSurface`).
+
 The unit/return contract (scalar cm⁻¹ for a PES, a Debye vector for a
 dipole) is **not** defined here — that belongs to each surface family's
 own base class.
@@ -59,14 +67,16 @@ class _CoordSurface(ABC):
     _coord_system_type: type | None = None
 
     def __init_subclass__(cls, **kwargs) -> None:
-        """Wrap ``__call__`` in any subclass to apply the stored transform.
+        """Wrap ``__call__`` in any subclass to apply the transform and frame.
 
         The wrapper is injected once at class-definition time.  At call
         time it checks ``self._transf``; if it is not ``None`` it maps the
         incoming ``q`` back to physical coordinates before forwarding to
-        the original surface code.  A ``__pyhami_wrapped__`` marker
-        prevents double-wrapping when a subclass is further subclassed
-        without redefining ``__call__``.
+        the original surface code.  The result of the surface code is then
+        passed through :meth:`_postprocess` together with the physical
+        ``q``.  A ``__pyhami_wrapped__`` marker prevents double-wrapping
+        when a subclass is further subclassed without redefining
+        ``__call__``.
 
         ``self._transf`` is read defensively via :func:`getattr` so that a
         subclass which forgets to call ``super().__init__`` simply behaves
@@ -77,9 +87,11 @@ class _CoordSurface(ABC):
         wrapper, so a subclass which overrides ``__call__`` for unit
         conversion and delegates with ``super().__call__(q_internal)``
         re-enters this machinery.  Only the outermost wrapper may apply the
-        transform: ``type(self).__call__`` still resolves to the most derived
-        wrapper on that inner hop, so the comparison below is false there and
-        the transform is applied exactly once, before any unit conversion.
+        transform and :meth:`_postprocess`: ``type(self).__call__`` still
+        resolves to the most derived wrapper on that inner hop, so the
+        comparison below is false there and both are applied exactly once,
+        the transform before any unit conversion and :meth:`_postprocess`
+        after it.
         """
         super().__init_subclass__(**kwargs)
         if "__call__" in cls.__dict__:
@@ -87,25 +99,30 @@ class _CoordSurface(ABC):
             if getattr(raw_call, "__pyhami_wrapped__", False):
                 return   # already wrapped — skip
             def _wrapped_call(self, q: jax.Array) -> jax.Array:
-                if type(self).__call__ is _wrapped_call:
-                    transf = getattr(self, "_transf", None)
-                    if transf is not None:
-                        q = transf.inverse(q)
-                return raw_call(self, q)
+                if type(self).__call__ is not _wrapped_call:
+                    return raw_call(self, q)      # inner hop: no transform, no frame
+                transf = getattr(self, "_transf", None)
+                if transf is not None:
+                    q = transf.inverse(q)
+                return self._postprocess(q, raw_call(self, q))
             _wrapped_call.__pyhami_wrapped__ = True
             _wrapped_call.__doc__  = raw_call.__doc__
             _wrapped_call.__name__ = raw_call.__name__
             cls.__call__ = _wrapped_call
 
-    #: Whether the surface may be bound to a coordinate system defined in a
-    #: rotated molecule-fixed frame (:class:`~pyhami.core.frames.Frame`).
-    #: Frames only rotate the Cartesian geometry and leave the internal
-    #: coordinates unchanged, so rotation-invariant surfaces (every PES)
-    #: accept them.  Frame-dependent surfaces (dipoles) must opt in.
-    _accepts_frames: bool = True
-
     def __init__(self, coord_system: "CoordinateSystem") -> None:
         self._bind(coord_system)
+
+    def _postprocess(self, q: jax.Array, out: jax.Array) -> jax.Array:
+        """Map the raw result to the bound coordinate system.
+
+        Called once per evaluation, after the raw ``__call__``, with *q* in
+        the internal coordinates of :attr:`base_coord_system`.  The default
+        returns *out* unchanged, which is correct for any rotation-invariant
+        result such as a potential energy.  Frame-dependent surfaces
+        override it (see :meth:`pyhami.core.dms.DipoleSurface._postprocess`).
+        """
+        return out
 
     def _bind(self, coord_system: "CoordinateSystem") -> None:
         """Validate *coord_system* and store its layers on ``self``.
@@ -118,9 +135,11 @@ class _CoordSurface(ABC):
             TransformedCoordinateSystem(B, transf)
             TransformedCoordinateSystem(Frame(B), transf)
 
-        Sets ``coord_system`` (as passed), ``_transf`` (the transformation
-        or ``None``) and ``_physical_system`` (the system in whose internal
-        coordinates the raw ``__call__`` is evaluated, including any frame).
+        Frames may be nested, e.g. ``PAS(Eckart(B, q_ref), q_ref)``.
+
+        Sets ``coord_system`` (as passed), ``base_coord_system`` (``B``,
+        without any frame or transformation), ``_frames`` (the frame layers,
+        innermost first) and ``_transf`` (the transformation or ``None``).
         """
         from pyhami.core.coords import TransformedCoordinateSystem
         from pyhami.core.frames import Frame
@@ -130,12 +149,14 @@ class _CoordSurface(ABC):
         else:
             transf, physical = None, coord_system
 
-        geometric, has_frame = physical, False
-        while isinstance(geometric, Frame):
-            geometric, has_frame = geometric.base, True
+        base, frames = physical, []
+        while isinstance(base, Frame):
+            frames.append(base)
+            base = base.base
+        frames.reverse()                     # innermost first
 
         if self._coord_system_type is not None and not isinstance(
-            geometric, self._coord_system_type
+            base, self._coord_system_type
         ):
             raise TypeError(
                 f"{type(self).__name__} requires a "
@@ -143,17 +164,14 @@ class _CoordSurface(ABC):
                 f"(optionally in a Frame and/or wrapped in a "
                 f"TransformedCoordinateSystem), got {type(coord_system).__name__}."
             )
-        if has_frame and not self._accepts_frames:
-            raise TypeError(
-                f"{type(self).__name__} returns its result in a fixed frame "
-                "convention and cannot follow a rotated molecule-fixed frame "
-                f"({type(physical).__name__}).  Bind it to the unrotated "
-                "coordinate system and rotate the result explicitly."
-            )
 
         self.coord_system = coord_system
+        #: The declared coordinate system in its default frame, without any
+        #: frame or transformation.  Surface code that needs the Cartesian
+        #: geometry evaluates it with ``self.base_coord_system(q)``.
+        self.base_coord_system = base
+        self._frames = tuple(frames)
         self._transf = transf
-        self._physical_system = physical
 
     def rebind(self, coord_system: "CoordinateSystem") -> "_CoordSurface":
         """Return a copy of this surface bound to another coordinate system.
