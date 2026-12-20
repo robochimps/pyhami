@@ -13,21 +13,19 @@ All :class:`DipoleSurface` subclasses obey four invariants:
 2. **Output** — a dipole vector of shape ``(n_components,)`` (3 by
    default) in **Debye**.
 
-3. **Frame** — the dipole is returned in the molecule-fixed (body) frame
-   defined by the surface's embedding.  Unlike a scalar energy, a dipole
-   vector is frame-dependent, so each concrete surface must document the
-   exact axis convention it returns (e.g. the bisector frame built from
-   the bond unit vectors).  When intensities are computed, this frame must
-   be consistent with the embedding used by the
-   :class:`~pyhami.core.coords.CoordinateSystem` / KEO.
-   Surfaces that construct their axes from the Cartesian geometry of the
-   bound coordinate system (``_accepts_frames = True``) may be bound to a
-   :class:`~pyhami.core.frames.Frame`, e.g. ``Eckart(base, q_ref)``, and
-   then return the dipole in that frame.  Other surfaces refuse a frame.
+3. **Frame** — the raw ``__call__`` returns the dipole in the default
+   body-fixed frame of the declared coordinate system class, i.e. in the
+   axes of the Cartesian geometry ``base_coord_system(q)`` (for
+   ``xy2.Valence``: x along the bisector, molecule in the xz plane).  A fit
+   that labels its axes differently must reorder its components to these
+   axes inside ``__call__``.  If the surface needs the Cartesian geometry,
+   it evaluates :attr:`base_coord_system`, never the bound
+   ``coord_system``.
 
-4. **Coordinate type safety** — each concrete surface declares
-   :attr:`_coord_system_type`; the constructor validates it (inherited
-   from :class:`~pyhami.core._surface._CoordSurface`).
+4. **Coordinate type safety** — each concrete surface **must** declare
+   :attr:`_coord_system_type`, since it defines the default frame.  The
+   constructor raises :class:`TypeError` if it is missing or if the bound
+   coordinate system is of another class.
 
 **Transparent transformed-coordinate support** — if a
 :class:`~pyhami.core.coords.TransformedCoordinateSystem` is passed, the
@@ -35,17 +33,26 @@ inverse transform is applied automatically before every ``__call__`` (also
 inherited from the shared base), so subclass code is unaware of it::
 
     transf_coords = TransformedCoordinateSystem(base_coords, transf)
-    dms = ALYT2013(transf_coords)   # accepted — base is xy2.Valence ✓
+    dms = Azzam(transf_coords)      # accepted — base is xy2.Valence ✓
     mu  = dms(q_tilde)              # q_tilde → q_physical → dipole(q) internally
+
+**Transparent frame support** — if the coordinate system uses an
+alternative body-fixed frame (:class:`~pyhami.core.frames.Frame`, e.g.
+``Eckart(base_coords, q_ref)``), the dipole returned by the raw
+``__call__`` is rotated into that frame automatically, so subclass code is
+unaware of it as well::
+
+    dms = Azzam(Eckart(base_coords, q_ref))
+    mu  = dms(q)                    # R(q) @ mu_default(q)
 
 Usage::
 
     from pyhami.masses import molecular_masses, Atom
     from pyhami.coords import xy2
-    from pyhami.molecules.h2s.dms import ALYT2013
+    from pyhami.molecules.h2s.dms import Azzam
 
     coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
-    dms = ALYT2013(coords)          # or a FortranDipoleSurface subclass
+    dms = Azzam(coords)             # or a FortranDipoleSurface subclass
 
     mu       = dms(q)               # (3,) [Debye], q shape (n_dof,) [Å, rad]
     jac      = jax.jacobian(dms)(q) # (3, n_dof) — d(mu)/dq
@@ -76,12 +83,16 @@ class DipoleSurface(_CoordSurface):
 
     * Input  — ``q`` in Ångström (stretches) and radians (angles).
     * Output — dipole vector of shape ``(n_components,)`` in **Debye**,
-      in the surface's molecule-fixed frame.
+      in the body-fixed frame of the bound coordinate system.
 
-    Coordinate type checking and transparent transformed-coordinate
-    support are inherited from
-    :class:`~pyhami.core._surface._CoordSurface`.  The primary derivative
-    of a dipole surface is the Jacobian (not a gradient)::
+    Subclasses declare :attr:`_coord_system_type` (required) and implement
+    ``__call__`` returning the dipole in the default frame of that class.
+    Coordinate type checking, transparent transformed-coordinate support
+    and the rotation into an alternative frame are applied around
+    ``__call__`` automatically (see
+    :class:`~pyhami.core._surface._CoordSurface` and
+    :meth:`_postprocess`).  The primary derivative of a dipole surface is
+    the Jacobian (not a gradient)::
 
         mu       = dms(q)               # (n_components,)
         jac      = jax.jacobian(dms)(q) # (n_components, n_dof)
@@ -104,11 +115,39 @@ class DipoleSurface(_CoordSurface):
     #: Number of components returned by :meth:`__call__`.
     n_components: int = 3
 
-    #: A dipole is frame-dependent, so binding to a rotated frame
-    #: (:class:`~pyhami.core.frames.Frame`) is refused unless a concrete
-    #: surface builds its axes from the Cartesian geometry of the bound
-    #: coordinate system and sets this to ``True``.
-    _accepts_frames: bool = False
+    def _bind(self, coord_system: "CoordinateSystem") -> None:
+        if self._coord_system_type is None:
+            raise TypeError(
+                f"{type(self).__name__} must declare _coord_system_type: a "
+                "dipole surface returns its components in the default frame "
+                "of that coordinate system class."
+            )
+        super()._bind(coord_system)
+        if self._frames and self.n_components != 3:
+            raise TypeError(
+                f"{type(self).__name__} returns {self.n_components} components; "
+                "only a full 3-component dipole can be rotated into a "
+                "different body-fixed frame."
+            )
+
+    def _postprocess(self, q: jax.Array, mu: jax.Array) -> jax.Array:
+        """Rotate the dipole from the default frame into the bound frame.
+
+        With the Cartesian geometry ``r0 = base_coord_system(q)`` in the
+        default frame, each frame layer ``F`` (innermost first) supplies a
+        rotation ``R = F.rotation_matrix(r)`` that takes the geometry ``r``
+        of its base into ``F``; the geometry and the dipole are rotated
+        together: ``r <- r @ R.T``, ``mu <- R @ mu``.  Without a frame the
+        dipole is returned unchanged.
+        """
+        if not self._frames:
+            return mu
+        cart = self.base_coord_system(q)
+        for frame in self._frames:
+            rot = frame.rotation_matrix(cart)
+            cart = cart @ rot.T
+            mu = rot @ mu
+        return mu
 
     @abstractmethod
     def __call__(self, q: jax.Array) -> jax.Array:
@@ -123,8 +162,9 @@ class DipoleSurface(_CoordSurface):
         Returns
         -------
         jax.Array, shape (n_components,)
-            Dipole moment vector in **Debye**, in the surface's
-            molecule-fixed frame.
+            Dipole moment vector in **Debye**, in the default body-fixed
+            frame of :attr:`_coord_system_type`.  The rotation into an
+            alternative frame is applied by the caller.
         """
 
 
@@ -151,6 +191,13 @@ class FortranDipoleSurface(DipoleSurface):
     dispatch, a.u.→Debye after) override :meth:`__call__` and call
     ``super().__call__(q_internal)`` with the converted coordinates.
 
+    Concrete subclasses must declare :attr:`_coord_system_type`, and the
+    native routine must return the dipole in the default frame of that
+    class (reorder or convert components in the overriding ``__call__`` if
+    the fit uses other axes).  The rotation into an alternative frame such
+    as ``Eckart(base, q_ref)`` is then applied in JAX around the FFI call,
+    exactly as for a JAX-native surface.
+
     Parameters
     ----------
     coord_system : CoordinateSystem
@@ -170,8 +217,8 @@ class FortranDipoleSurface(DipoleSurface):
         dof: int,
         n_components: int = 3,
     ) -> None:
+        self.n_components = n_components     # before binding: checked there
         super().__init__(coord_system)
-        self.n_components = n_components
         self._fn = _make_dipole_ffi_fn(Path(lib_path), dof, n_components)
 
     def __call__(self, q: jax.Array) -> jax.Array:
