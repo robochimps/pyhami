@@ -1,7 +1,7 @@
 """H₂S ALYT (2013) dipole moment surface — JAX-native implementation.
 
 ``params1``, ``params2``, and ``dipole`` are module-level for direct use.
-The :class:`ALYT2013` class wraps ``dipole`` in the standard
+The :class:`Azzam` class wraps ``dipole`` in the standard
 :class:`~pyhami.core.dms.DipoleSurface` interface.
 """
 from __future__ import annotations
@@ -575,21 +575,22 @@ class Azzam(DipoleSurface):
     * **u₂** = perpendicular in the molecular plane
     * **u₃** = out-of-plane normal (``u₁ × u₂``)
 
-    The coordinate transform from ``q`` to Cartesian coordinates (used to build the
-    molecule-fixed frame, which is intrinsic to this fit) is provided by
-    :func:`pyhami.molecules.h2s.coords.internal_to_cartesian` and can be
-    overridden by passing a custom callable to :func:`dipole`.
+    The fitted components are combined as ``μ₁u₁ + μ₂u₂ + μ₃u₃``, with the
+    unit vectors built from the Cartesian geometry of the unrotated
+    :class:`~pyhami.coords.xy2.Valence` system (:attr:`base_coord_system`).
+    The result is therefore expressed in the axes of that geometry, i.e. in
+    the default frame of ``xy2.Valence``.  The module-level :func:`dipole`
+    accepts any callable mapping ``q`` to Cartesian coordinates.
 
     Parameters
     ----------
     coord_system : CoordinateSystem
         H₂S :class:`~pyhami.coords.xy2.Valence` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
-        one).  The base may be placed in a rotated molecule-fixed frame,
+        one).  The base may be placed in an alternative body-fixed frame,
         e.g. ``Eckart(xy2.Valence(masses), q_ref)``, in which case the
-        dipole is returned in that frame.
-        Used for type validation and transparent
-        transformed-coordinate support.
+        dipole is rotated into that frame automatically (see
+        :class:`~pyhami.core.dms.DipoleSurface`).
 
     References
     ----------
@@ -604,9 +605,9 @@ class Azzam(DipoleSurface):
     >>> import jax.numpy as jnp
     >>> from pyhami.masses import molecular_masses, Atom
     >>> from pyhami.coords import xy2
-    >>> from pyhami.molecules.h2s.dms import ALYT2013
+    >>> from pyhami.molecules.h2s.dms import Azzam
     >>> coords = xy2.Valence(molecular_masses([Atom.S, Atom.H, Atom.H]))
-    >>> dms = ALYT2013(coords)
+    >>> dms = Azzam(coords)
     >>> q = jnp.array([1.336, 1.336, jnp.deg2rad(92.3)])
     >>> dms(q)                          # dipole vector, shape (3,)
     >>> jax.jacobian(dms)(q)            # d(mu)/dq, shape (3, 3)
@@ -615,12 +616,7 @@ class Azzam(DipoleSurface):
 
     _coord_system_type = xy2.Valence
 
-    # The dipole is built from the Cartesian geometry of the bound system,
-    # so it follows any molecule-fixed frame (e.g. Eckart) around the base.
-    _accepts_frames = True
-
     def __call__(self, q: jax.Array) -> jax.Array:
-        # ``_physical_system`` excludes the coordinate transformation (the
-        # __call__ wrapper has already applied its inverse to ``q``) but
-        # includes a Frame, whose rotated Cartesians define the output axes.
-        return dipole(jnp.asarray(q, dtype=jnp.float64), self._physical_system)
+        # The dipole is built in the default (bisector) frame of xy2.Valence;
+        # any alternative frame is applied by DipoleSurface afterwards.
+        return dipole(jnp.asarray(q, dtype=jnp.float64), self.base_coord_system)

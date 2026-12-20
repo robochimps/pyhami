@@ -798,30 +798,23 @@ class Owens(DipoleSurface):
         mu       = dms(q)                          # q: (3,) → (3,) [Debye]
         batch_mu = jax.jit(jax.vmap(dms))(q_batch) # (N, 3) → (N, 3)
 
-    The dipole is built from the C→O and C→S bond vectors of the supplied
-    coordinate system's embedding, so it is returned in that system's
-    molecule-fixed frame (the dipole magnitude is frame-invariant).
+    The dipole is built from the C→O and C→S bond vectors in the default
+    (bisector) frame of :class:`~pyhami.coords.xyz.Valence`.
 
     Parameters
     ----------
     coord_system : CoordinateSystem
         OCS :class:`~pyhami.coords.xyz.Valence` (or a
         :class:`~pyhami.core.coords.TransformedCoordinateSystem` wrapping
-        one).  The base may be placed in a rotated molecule-fixed frame,
+        one).  The base may be placed in an alternative body-fixed frame,
         e.g. ``Eckart(xyz.Valence(masses), q_ref)``, in which case the
-        dipole is returned in that frame.
-        Used for type validation, the Cartesian embedding, and
-        transparent transformed-coordinate support.
+        dipole is rotated into that frame automatically (see
+        :class:`~pyhami.core.dms.DipoleSurface`).
     """
 
     _coord_system_type = xyz.Valence
 
-    # The dipole is built from the Cartesian geometry of the bound system,
-    # so it follows any molecule-fixed frame (e.g. Eckart) around the base.
-    _accepts_frames = True
-
     def __call__(self, q: jax.Array) -> jax.Array:
-        # ``_physical_system`` excludes the coordinate transformation (the
-        # __call__ wrapper has already applied its inverse to ``q``) but
-        # includes a Frame, whose rotated Cartesians define the output axes.
-        return _dipole(q, self._physical_system)
+        # The dipole is built in the default (bisector) frame of xyz.Valence;
+        # any alternative frame is applied by DipoleSurface afterwards.
+        return _dipole(q, self.base_coord_system)
