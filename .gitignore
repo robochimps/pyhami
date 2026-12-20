@@ -1,0 +1,74 @@
+# ── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ── Distribution / packaging ─────────────────────────────────────────────────
+dist/
+build/
+*.egg-info/
+*.egg
+MANIFEST
+.eggs/
+wheels/
+wheelhouse/
+
+# ── Compiled Fortran / C / C++ build artifacts ───────────────────────────────
+# (the .dylib / .so / .dll that ship in the wheel are rebuilt from source;
+#  intermediate files are never committed)
+*.o
+*.bc           # LLVM bitcode
+*.mod          # Fortran module files
+*.so
+*.dylib
+*.dll
+pyhami/build/  # compiled shared libraries (rebuilt by build_all.sh)
+
+# ── Installer / virtual environment ──────────────────────────────────────────
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+pip-wheel-metadata/
+
+# ── Type checkers ────────────────────────────────────────────────────────────
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+
+# ── Docs build output ────────────────────────────────────────────────────────
+docs/_build/
+
+# ── Jupyter ──────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ── Editors / IDEs ───────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+.spyderproject
+.spyproject
+.ropeproject
+
+# ── macOS ────────────────────────────────────────────────────────────────────
+.DS_Store
+Miniforge3-MacOSX-arm64.sh
+
+# ── Local build config (machine-specific tool paths, never committed) ─────────
+build_config.local.sh
+BUILD_FROM_SCRATCH.md
+
+# ── Misc ─────────────────────────────────────────────────────────────────────
+*.sage.py
+cython_debug/
+celerybeat-schedule
+celerybeat.pid
+/site
+
+.python-version

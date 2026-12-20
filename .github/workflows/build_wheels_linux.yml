@@ -1,0 +1,215 @@
+name: Build wheels (Linux x86_64)
+
+# Enzyme, LLVM, and Flang are provided by nix (https://nixos.org).
+# Using nix means pre-built binaries are fetched from the nixpkgs binary cache
+# rather than compiled from source — no custom Docker image needed.
+#
+# Alternative installation methods from the Enzyme README:
+#   Homebrew: brew install enzyme          (macOS only)
+#   Spack:    spack install enzyme         (HPC clusters)
+#   Nix:      nix-shell -p enzyme          (used here)
+#
+# Note: enzyme in nixpkgs is built against a specific LLVM version. The nix-shell
+# below uses the same llvmPackages set as enzyme to ensure LLVM bitcode
+# compatibility between the Fortran compiler and the Enzyme pass.
+
+# Builds and tests the wheel.  Publishing is done by release.yml, which calls
+# this workflow on a version tag (workflow_call).
+on:
+  workflow_call:
+  # Compile + smoke-test the Fortran PESs on PRs that touch them, so a
+  # contributor without LLVM/flang/Enzyme still gets a full build check.
+  # Path-filtered so pure-Python PRs skip this heavy job (test.yml covers them).
+  pull_request:
+    paths:
+      - "src/pyhami/**/pes/**"
+      - "src/pyhami/core/**"
+      - "tests/test_fortran_vs_jax.py"
+      - "bridge/**"
+      - "build_all.sh"
+      - "build_one.sh"
+      - "setup.py"
+      - "pyproject.toml"
+      - ".github/workflows/build_wheels_linux.yml"
+  workflow_dispatch:  # allow manual runs from the GitHub Actions UI
+
+jobs:
+  # Job 1: Build the wheel
+  build:
+    name: Build wheel (Linux x86_64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Install nix 
+      - name: Install nix
+        uses: cachix/install-nix-action@v27
+        with:
+          # nixpkgs pinned to one commit, so LLVM, flang and Enzyme (which must
+          # match its LLVM) only change when this line changes.
+          # nixos-unstable as of 2026-12-16 (Enzyme 0.0.312).
+          nix_path: nixpkgs=https://github.com/NixOS/nixpkgs/archive/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6.tar.gz
+
+      # Install Python build tools
+      - name: Install Python build tools
+        run: pip install build jaxlib jax
+
+      # Compile Fortran libraries via nix-shell.
+      # enzyme, LLVM tools, and Flang are injected by nix.  The XLA FFI headers
+      # needed for Part B (libpes_ffi_*) come from the pip-installed jaxlib on
+      # the host: we resolve JAX_INCLUDE here and export it into the nix-shell,
+      # since the nix python3 cannot import the pip jaxlib.
+      - name: Compile Fortran PESs (auto-discovered) via nix-shell
+        run: |
+          # XLA FFI headers from the host's pip jaxlib (nix python3 lacks it).
+          JAX_INCLUDE=$(python3 -c "import jaxlib, pathlib; print(pathlib.Path(jaxlib.__file__).parent / 'include')")
+          echo "Host JAX_INCLUDE = $JAX_INCLUDE"
+          test -f "$JAX_INCLUDE/xla/ffi/api/ffi.h" \
+            || { echo "ERROR: ffi.h not found under $JAX_INCLUDE"; exit 1; }
+          export JAX_INCLUDE
+
+          nix-shell \
+            -p enzyme llvmPackages.flang llvmPackages.llvm llvmPackages.clang \
+            --run '
+              set -euo pipefail
+
+              # Enzyme plugin
+              ENZYME_SO=$(find /nix/store -maxdepth 6 -name "LLVMEnzyme*.so" 2>/dev/null | head -1)
+
+              # Fortran runtime
+              # In nix the runtime may be a static .a rather than a .so.
+              # Passing a .a to clang statically embeds the (unused) runtime
+              # symbols into the .so, keeping it self-contained.
+              FORTRAN_RT=$(find /nix/store -maxdepth 8 \
+                  \( -name "libflang_rt.runtime.so" \
+                  -o -name "libflang_rt.runtime.a" \
+                  -o -name "libFortranRuntime.a" \) \
+                  2>/dev/null | head -1)
+
+              # LLVM tools
+              # In nix, clang lives in a different store path than opt/llvm-link.
+              # Create a unified bin dir with symlinks so build_all.sh can use
+              # a single LLVM_BIN for all four tools.
+              mkdir -p /tmp/llvm-bin
+              for tool in opt llvm-link clang clang++; do
+                  ln -sf "$(which $tool)" /tmp/llvm-bin/$tool
+              done
+
+              # Use the *unwrapped* flang driver.  The nix cc-wrapper injects
+              # C-compiler hardening flags (-fstrict-flex-arrays=1,
+              # -mtls-dialect=gnu2, ...) that flang rejects.  build_all.sh uses
+              # flang only to emit LLVM bitcode (linking is done by clang), so
+              # the wrapper adds nothing we need.
+              FLANG_BIN=$(dirname "$(which flang-new 2>/dev/null || which flang)")
+              ORIG_CC_FILE="$FLANG_BIN/../nix-support/orig-cc"
+              if [ -f "$ORIG_CC_FILE" ] && [ -d "$(cat "$ORIG_CC_FILE")/bin" ]; then
+                  FLANG_BIN="$(cat "$ORIG_CC_FILE")/bin"
+              else
+                  UNWRAPPED=$(find /nix/store -maxdepth 3 -path "*-flang-[0-9]*/bin/flang" 2>/dev/null | head -1)
+                  [ -n "$UNWRAPPED" ] && FLANG_BIN=$(dirname "$UNWRAPPED")
+              fi
+
+              echo "=== Resolved tool paths ==="
+              echo "  ENZYME_SO  = $ENZYME_SO"
+              echo "  FORTRAN_RT = $FORTRAN_RT"
+              echo "  LLVM_BIN   = /tmp/llvm-bin"
+              echo "  FLANG_BIN  = $FLANG_BIN"
+
+              export ENZYME_SO FORTRAN_RT
+              export LLVM_BIN=/tmp/llvm-bin
+              export FLANG_BIN
+              # JAX_INCLUDE is inherited from the host env (exported above), so
+              # build_all.sh builds Part B (libpes_ffi_*) too — no SKIP_FFI.
+
+              # All molecules are auto-discovered by build_all.sh — no need to
+              # list them here; adding a new PES requires no workflow edits.
+              bash build_all.sh
+            '
+
+      - name: Verify FFI (Part B) libraries were built
+        run: |
+          cd src/pyhami/build
+          echo "=== built libraries ==="; ls -lh
+          shopt -s nullglob
+          miss=0; nA=0
+          for a in libpes_*.so; do
+            case "$a" in libpes_ffi_*) continue ;; esac   # skip Part B libs
+            nA=$((nA+1))
+            # tag is <mol>_<surface>; each Part A lib must have a Part B partner
+            tag=${a#libpes_}; tag=${tag%.so}
+            if [ ! -f "libpes_ffi_${tag}.so" ]; then
+              echo "MISSING Part B library: libpes_ffi_${tag}.so"; miss=1
+            fi
+          done
+          [ "$nA" -gt 0 ] || { echo "No Part A libraries (libpes_<mol>_<surface>.so) were built — build produced nothing."; exit 1; }
+          [ "$miss" -eq 0 ] || { echo "Part B (XLA FFI) libraries missing — build incomplete."; exit 1; }
+
+      - name: Build wheel (package pre-compiled artifacts)
+        run: SKIP_FORTRAN_BUILD=1 python -m build --wheel --outdir wheelhouse
+
+      # Repair wheel → manylinux tag
+      # PyPI rejects plain linux_x86_64 wheels. auditwheel inspects the .so
+      # files, determines the minimum glibc version they require, bundles any
+      # non-system dependencies, and renames the wheel with the correct
+      # manylinux tag (e.g. manylinux_2_17_x86_64).
+      - name: Repair wheel (auditwheel → manylinux)
+        run: |
+          pip install auditwheel
+          auditwheel repair wheelhouse/*.whl --wheel-dir wheelhouse/
+          # auditwheel writes the repaired wheel alongside the original;
+          # remove the unrepairable linux_x86_64 wheel so only the
+          # manylinux wheel is uploaded.
+          rm -f wheelhouse/*-linux_x86_64.whl
+          echo "=== Repaired wheels ==="
+          ls -lh wheelhouse/
+
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-linux-x86_64
+          path: wheelhouse/*.whl
+
+  # Job 2: Test the wheel
+  test:
+    name: Test wheel (Linux x86_64)
+    needs: build  
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download wheel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: wheels-linux-x86_64
+          path: wheelhouse/
+
+      - name: Install wheel into fresh environment
+        run: |
+          python -m venv test_env
+          source test_env/bin/activate
+          pip install wheelhouse/*.whl
+
+      # The tests come from the checkout; pyhami itself is imported from the
+      # installed wheel (the repository root has no pyhami/ package).
+      # PYHAMI_REQUIRE_FORTRAN=1 turns a missing library into a failure.
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Fortran PESs agree with JAX (energies and gradients)
+        env:
+          PYHAMI_REQUIRE_FORTRAN: "1"
+        run: |
+          source test_env/bin/activate
+          pip install pytest
+          cd repo && python -m pytest tests/test_fortran_vs_jax.py -v --tb=short

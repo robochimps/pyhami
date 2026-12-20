@@ -1,0 +1,105 @@
+name: Release
+
+# Runs on a version tag (v*).  Builds and tests the Linux and macOS wheels and
+# runs the full test suite.  Only if all of that passes are the wheels uploaded
+# to PyPI, together, after approval in the `pypi` environment.  Either every
+# wheel of a version is published or none is.
+#
+# Trusted publishing (OIDC, no API token): on PyPI the publisher is this file,
+# release.yml, with the environment `pypi`.
+
+on:
+  push:
+    tags:
+      - "v*"          # e.g. v0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux wheel
+    uses: ./.github/workflows/build_wheels_linux.yml
+
+  macos:
+    name: macOS wheel
+    uses: ./.github/workflows/build_wheels_macos.yml
+
+  test-suite:
+    name: Full test suite
+    uses: ./.github/workflows/test.yml
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [linux, macos, test-suite]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi        # add yourself as required reviewer: every upload waits for approval
+    permissions:
+      id-token: write   # required for trusted publishing
+    steps:
+      - name: Download all wheels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist/
+
+      # The tag and the version in pyproject.toml must agree, and both
+      # platforms must be present, before anything is uploaded.
+      - name: Check wheels
+        run: |
+          ls -l dist/
+          version="${GITHUB_REF_NAME#v}"
+          n=$(ls dist/*.whl | wc -l)
+          [ "$n" -eq 2 ] || { echo "Expected 2 wheels (Linux, macOS), found $n"; exit 1; }
+          for w in dist/*.whl; do
+            case "$(basename "$w")" in
+              *-"$version"-*) ;;
+              *) echo "Wheel $w does not match tag version $version"; exit 1 ;;
+            esac
+          done
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true   # lets a failed run be re-run safely
+
+  # TestPyPI upload, currently disabled.  To enable it, uncomment this job and
+  # set `needs: publish-testpypi` in publish-pypi.
+  # publish-testpypi:
+  #   name: Publish to TestPyPI
+  #   needs: [linux, macos, test-suite]
+  #   runs-on: ubuntu-latest
+  #   environment:
+  #     name: testpypi
+  #   permissions:
+  #     id-token: write   # required for trusted publishing
+  #   steps:
+  #     - name: Download all wheels
+  #       uses: actions/download-artifact@v4
+  #       with:
+  #         pattern: wheels-*
+  #         merge-multiple: true
+  #         path: dist/
+  #
+  #     # The tag and the version in pyproject.toml must agree, and both
+  #     # platforms must be present, before anything is uploaded.
+  #     - name: Check wheels
+  #       run: |
+  #         ls -l dist/
+  #         version="${GITHUB_REF_NAME#v}"
+  #         n=$(ls dist/*.whl | wc -l)
+  #         [ "$n" -eq 2 ] || { echo "Expected 2 wheels (Linux, macOS), found $n"; exit 1; }
+  #         for w in dist/*.whl; do
+  #           case "$(basename "$w")" in
+  #             *-"$version"-*) ;;
+  #             *) echo "Wheel $w does not match tag version $version"; exit 1 ;;
+  #           esac
+  #         done
+  #
+  #     - name: Publish to TestPyPI
+  #       uses: pypa/gh-action-pypi-publish@release/v1
+  #       with:
+  #         repository-url: https://test.pypi.org/legacy/
+  #         skip-existing: true   # lets a failed run be re-run safely

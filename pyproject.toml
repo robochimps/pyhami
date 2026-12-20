@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=65.5.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyhamiltonian"
+version = "0.1.0"
+description = "A python package for differentiable molecular kinetic and potential energy operators"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+authors = [
+  { name = "Yahya Saleh", email = "yahya.saleh@robochimps.com" },
+  { name = "Andrey Yachmenev", email = "andrey.yachmenev@robochimps.com" },
+  { name = "Alvaró Fernandez Corral", email = "alvaro.corral@robochimps.com" },
+  { name = "Emil Vogt", email = "emil.vogt@robochimps.com" },
+]
+dependencies = ["numpy", "jax", "flax", "optax", "huggingface_hub", "mendeleev"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Chemistry",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Repository = "https://github.com/robochimps/pyhami"
+Issues = "https://github.com/robochimps/pyhami/issues"
+
+[[project.maintainers]]
+name = "RoboChimps developers"
+email = "yahya.saleh@robochimps.com"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pyhami = [
+  "build/*.so",
+  "build/*.dylib",
+  "molecules/**/params/**/*",
+  "molecules/**/params/*",
+]

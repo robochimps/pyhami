@@ -1,0 +1,91 @@
+name: Build wheels (macOS arm64)
+
+# Builds and tests the wheel.  Publishing is done by release.yml, which calls
+# this workflow on a version tag (workflow_call).
+on:
+  workflow_call:
+  workflow_dispatch:  # allow manual runs from the GitHub Actions UI
+
+jobs:
+  # Job 1: Build the wheel
+  # Install LLVM, Flang, and Enzyme, run build_all.sh, produce a .whl
+  build:
+    name: Build wheel (macOS arm64)
+    runs-on: macos-14
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install LLVM + Flang + Enzyme
+        run: |
+          brew install llvm flang enzyme
+
+          LLVM_PREFIX=$(brew --prefix llvm)
+          FLANG_PREFIX=$(brew --prefix flang)
+          ENZYME_PREFIX=$(brew --prefix enzyme)
+
+          echo "LLVM_BIN=${LLVM_PREFIX}/bin"                                        >> $GITHUB_ENV
+          echo "FLANG_BIN=${FLANG_PREFIX}/bin"                                      >> $GITHUB_ENV
+          echo "ENZYME_SO=$(ls ${ENZYME_PREFIX}/lib/LLVMEnzyme-*.dylib | head -1)"  >> $GITHUB_ENV
+          echo "FORTRAN_RT=$(ls ${FLANG_PREFIX}/lib/libflang_rt.runtime.dylib | head -1)" >> $GITHUB_ENV
+
+      - name: Install build tools
+        run: pip install build jaxlib jax
+
+      - name: Compile Fortran libraries
+        run: bash build_all.sh
+
+      - name: Build wheel (package pre-compiled artifacts)
+        run: SKIP_FORTRAN_BUILD=1 python -m build --wheel --outdir wheelhouse
+
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-macos-arm64
+          path: wheelhouse/*.whl
+
+  # Job 2: Test the wheel
+  # Download the artifact, install into a fresh venv, compare the Fortran
+  # PESs with their JAX versions
+  test:
+    name: Test wheel (macOS arm64)
+    needs: build
+    runs-on: macos-14
+
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download wheel artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: wheels-macos-arm64
+          path: wheelhouse/
+
+      - name: Install wheel into fresh environment
+        run: |
+          python -m venv test_env
+          source test_env/bin/activate
+          pip install wheelhouse/*.whl
+
+      # The tests come from the checkout; pyhami itself is imported from the
+      # installed wheel (the repository root has no pyhami/ package).
+      # PYHAMI_REQUIRE_FORTRAN=1 turns a missing library into a failure.
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Fortran PESs agree with JAX (energies and gradients)
+        env:
+          PYHAMI_REQUIRE_FORTRAN: "1"
+        run: |
+          source test_env/bin/activate
+          pip install pytest
+          cd repo && python -m pytest tests/test_fortran_vs_jax.py -v --tb=short
