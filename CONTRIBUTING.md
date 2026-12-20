@@ -305,9 +305,18 @@ certainly still on the active path — see the list above.
 ## 2. Adding a dipole moment surface
 
 A DMS works exactly like a PES, with two differences: it returns a **vector**
-of shape `(n_components,)` (3 by default) in **Debye**, and that vector lives in
-a **molecule-fixed frame** that must be consistent with the coordinate system's
-embedding. Base classes live in `pyhami.core.dms`.
+of shape `(n_components,)` (3 by default) in **Debye**, and the components of
+that vector depend on the body-fixed frame. Base classes live in
+`pyhami.core.dms`.
+
+**The frame rule.** Every DMS **must** declare `_coord_system_type` (a DMS
+without it raises `TypeError`). The declared class also fixes a default
+body-fixed frame, e.g. for `xy2.Valence`: x along the bisector, molecule in the
+xz plane. Your `__call__` returns the dipole components in exactly the axes of
+that default frame. You never handle other frames yourself: when a user binds
+the DMS to an alternative frame such as `Eckart(base, q_ref)`, `DipoleSurface`
+rotates your result into that frame automatically. This holds for Python and
+Fortran surfaces alike.
 
 Decide where it belongs using the same checklist as for a PES:
 
@@ -334,13 +343,15 @@ class MyDMS(DipoleSurface):
         return mu
 ```
 
-Derive the molecule-fixed frame from the **coordinate system's** embedding
-(`self.coord_system.to_cartesian`, using the base system when a transformed one
-is passed) rather than a separate hardcoded geometry — this guarantees the
-dipole frame matches the KEO/PES frame used for intensities. See
-`molecules/h2s/dms/alyt2013.py` and `molecules/ocs/dms/owens.py` for the
-pattern. The primary derivative of a DMS is the Jacobian
-(`jax.jacobian(dms)(q)` → `(n_components, n_dof)`).
+If your DMS needs the Cartesian geometry (e.g. to build the dipole from bond
+vectors), evaluate `self.base_coord_system(q)`. It is the declared coordinate
+system in its default frame, without any frame or transformation the user may
+have bound. Do **not** use `self.coord_system`: if that is in an alternative
+frame, the dipole would be rotated twice. If the published fit labels its axes
+differently from the default frame (e.g. z along the bisector instead of x),
+reorder the components inside `__call__`. See `molecules/h2s/dms/azzam.py` and
+`molecules/ocs/dms/owens.py` for the pattern. The primary derivative of a DMS
+is the Jacobian (`jax.jacobian(dms)(q)` → `(n_components, n_dof)`).
 
 ### 2b. A Fortran DMS
 
@@ -349,6 +360,11 @@ the native library must expose a **value** handler returning `(n_components,)`
 **and** a **Jacobian** handler returning `(n_components, dof)` (row-major); the
 reverse-mode rule contracts the cotangent as `Jᵀg`. The expected FFI target
 names are `DmsValueHandler` / `DmsJacHandler`.
+
+The frame rule applies unchanged: set `_coord_system_type` on your subclass,
+and make sure the dipole reaching Python is in the default frame of that class
+(reorder or convert components in an overriding `__call__` if needed). The
+rotation into an alternative frame is then done in JAX around the FFI call.
 
 > Note: the Fortran DMS path is currently a skeleton — there is not yet a
 > compiled dipole library or the matching handlers in `bridge/`. If you are
