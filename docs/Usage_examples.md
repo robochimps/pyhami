@@ -254,10 +254,19 @@ physical coordinates and the transformation on top, as in
 
 **Surfaces in a frame.** Every PES accepts a coordinate system in a frame,
 since the potential does not depend on the orientation. A dipole moment
-surface returns a vector in a molecule-fixed frame, so it accepts a frame only
-if it computes the dipole from the rotated Cartesian geometry. The H₂S `Azzam`
-and the OCS `Owens` dipole surfaces do this and then return the dipole in the
-chosen frame. Other dipole surfaces raise a `TypeError` when bound to a frame.
+surface returns a vector, whose components depend on the frame. Each dipole
+surface computes the dipole in the default frame of its declared coordinate
+system class, for example the bisector frame of `xy2.Valence`. When it is bound
+to a coordinate system in another frame, the dipole is rotated into that frame
+automatically, for JAX-native and Fortran surfaces alike:
+
+```python
+from pyhami.molecules.h2s.dms import Azzam as AzzamDipole
+
+dms        = AzzamDipole(base_coords)           # bisector frame
+dms_eckart = AzzamDipole(eckart)                # Eckart frame
+mu, mu_eckart = dms(q), dms_eckart(q)           # same length, rotated components
+```
 
 The complete example is `examples/h2s_compute_rovib_spectra.py`. It computes
 rovibrational energies of H₂S for any J in the iResNet coordinates and the

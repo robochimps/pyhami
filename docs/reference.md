@@ -141,8 +141,9 @@ optionally freshly initialised) and `save_pretrained`.
 ### Molecule-fixed frames
 
 A frame wraps a coordinate system and rotates its Cartesian geometry. Every PES
-accepts a coordinate system in a frame. Of the dipole surfaces, only the H₂S
-`Azzam` and the OCS `Owens` accept one and return the dipole in that frame.
+and every dipole surface accepts a coordinate system in a frame. A dipole
+surface computes its dipole in the default frame of its declared coordinate
+system class, and the result is rotated into the chosen frame automatically.
 
 ```{eval-rst}
 .. automodule:: pyhami.core.frames
